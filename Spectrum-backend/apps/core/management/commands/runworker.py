@@ -11,6 +11,10 @@ from apps.core.tasks import claim, execute, run_inline
 
 log = logging.getLogger("worker")
 
+# How often to ask whether the Razorpay check is due; it runs every six hours
+# (orders/reconcile.py keeps the time of its last run).
+RECONCILE_EVERY = 10 * 60  # seconds
+
 
 class Command(BaseCommand):
     help = "Run the background worker (image processing, fulfilment, deliveries). One process is enough."
@@ -36,12 +40,16 @@ class Command(BaseCommand):
 
         done = 0
         idle = 0.5
-        last_housekeeping = 0.0
+        last_housekeeping = last_reconcile = 0.0
         while not self.stopping:
             close_old_connections()
             if time.monotonic() - last_housekeeping > 3600:
                 run_inline("core.housekeeping", ())
                 last_housekeeping = time.monotonic()
+            if time.monotonic() - last_reconcile > RECONCILE_EVERY:
+                # Payments the browser and the webhook both missed, every 6 hours (orders/reconcile.py).
+                run_inline("orders.reconcile_payments", ())
+                last_reconcile = time.monotonic()
             task = claim()
             if task is None:
                 time.sleep(idle)

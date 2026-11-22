@@ -105,6 +105,7 @@ class Payment(models.Model):
     amount_paise = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, default="captured")
     verified_via = models.CharField(max_length=10, choices=[("client", "Checkout"), ("webhook", "Webhook"),
+                                                            ("reconcile", "Checked with Razorpay"),
                                                             ("mock", "Test mode")])
     created_at = models.DateTimeField(auto_now_add=True)
 

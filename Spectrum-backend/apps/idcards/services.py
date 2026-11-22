@@ -12,8 +12,9 @@ def mark_paid(request_id, payment_id: str, *, via: str, amount_paise: int = 0) -
         card = DuplicateIdCardRequest.objects.select_for_update().get(pk=request_id)
         if card.status in DuplicateIdCardRequest.PAID_STATES:
             return card
-        if amount_paise and amount_paise != card.amount_paise:
-            raise ProviderError(f"Amount mismatch for {card}: {amount_paise} != {card.amount_paise}")
+        # Never less; more when the buyer paid Razorpay's convenience fee.
+        if amount_paise and amount_paise < card.amount_paise:
+            raise ProviderError(f"Amount short for {card}: {amount_paise} < {card.amount_paise}")
         card.status = DuplicateIdCardRequest.PAID
         card.razorpay_payment_id = payment_id
         card.paid_via = via

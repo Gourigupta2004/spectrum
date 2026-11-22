@@ -84,8 +84,10 @@ def mark_paid(order_id, payment_id: str, *, via: str, amount_paise: int = 0, met
         order = Order.objects.select_for_update().get(pk=order_id)
         if order.status in (Order.PAID, Order.DELIVERED):
             return order
-        if amount_paise and amount_paise != order.amount_paise:
-            raise ProviderError(f"Amount mismatch for {order}: {amount_paise} != {order.amount_paise}")
+        # Never less than the order; more when the buyer paid Razorpay's
+        # convenience fee (customer fee bearer), which is not ours to check.
+        if amount_paise and amount_paise < order.amount_paise:
+            raise ProviderError(f"Amount short for {order}: {amount_paise} < {order.amount_paise}")
         Payment.objects.get_or_create(
             razorpay_payment_id=payment_id,
             defaults={"order": order, "amount_paise": amount_paise or order.amount_paise, "method": method,

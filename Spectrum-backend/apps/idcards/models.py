@@ -62,6 +62,7 @@ class DuplicateIdCardRequest(models.Model):
     razorpay_order_id = models.CharField(max_length=40, unique=True, null=True, blank=True)
     razorpay_payment_id = models.CharField(max_length=40, blank=True)
     paid_via = models.CharField(max_length=10, blank=True, choices=[("client", "Checkout"), ("webhook", "Webhook"),
+                                                                     ("reconcile", "Checked with Razorpay"),
                                                                      ("mock", "Test mode")])
     idempotency_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
     handled = models.BooleanField("done", default=False, db_index=True,

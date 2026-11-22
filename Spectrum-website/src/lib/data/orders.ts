@@ -1,4 +1,4 @@
-import { apiFetch, hasApi } from "../api";
+import { ApiError, apiFetch, hasApi } from "../api";
 
 export type DeliverVia = "whatsapp" | "email";
 
@@ -121,6 +121,28 @@ export const newIdempotencyKey = () =>
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /**
+ * The money has been taken by now, so a network blip must not read as a
+ * failed payment (and invite paying twice): try again a few times, and if the
+ * server still can't be reached, say the payment is being confirmed. The
+ * server also checks unpaid orders with Razorpay by itself every few minutes.
+ */
+async function verifyWithRetry<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const transient = error instanceof ApiError && (error.status === 0 || error.status >= 500);
+      if (!transient) throw error;
+      if (attempt >= 3)
+        throw new Error(
+          "Your payment went through and we're confirming it; you'll hear from us shortly. Please don't pay again.",
+        );
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
+}
+
+/**
  * Opens Razorpay Checkout for something the server has created, and verifies
  * the payment. Resolves with the paid result, or null if the buyer closed the
  * payment window.
@@ -137,6 +159,7 @@ export async function checkout<T extends Payable>(
   await loadCheckout();
   const razorpay = created.razorpay;
   return new Promise<T | null>((resolve, reject) => {
+    let failed = false;
     const rzp = new window.Razorpay!({
       key: razorpay.keyId,
       order_id: razorpay.orderId,
@@ -147,15 +170,21 @@ export async function checkout<T extends Payable>(
       prefill: created.prefill,
       theme: { color: "#7C4DE0" },
       handler: (response) => {
-        verify({
-          razorpayOrderId: response.razorpay_order_id,
-          razorpayPaymentId: response.razorpay_payment_id,
-          razorpaySignature: response.razorpay_signature,
-        }).then(resolve, reject);
+        verifyWithRetry(() =>
+          verify({
+            razorpayOrderId: response.razorpay_order_id,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpaySignature: response.razorpay_signature,
+          }),
+        ).then(resolve, reject);
       },
-      modal: { ondismiss: () => resolve(null) },
+      // A failed attempt keeps Razorpay's window open to try again, so it only
+      // counts as a failure if the buyer then closes the window.
+      modal: { ondismiss: () => (failed ? reject(new Error("Payment failed")) : resolve(null)) },
     });
-    rzp.on("payment.failed", () => reject(new Error("Payment failed")));
+    rzp.on("payment.failed", () => {
+      failed = true;
+    });
     rzp.open();
   });
 }

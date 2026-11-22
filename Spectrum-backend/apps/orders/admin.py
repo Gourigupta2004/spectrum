@@ -14,6 +14,39 @@ def badge(value, label):
     return format_html('<b style="color:{}">{}</b>', STATUS_COLOURS.get(value, "#999"), label)
 
 
+def check_with_razorpay(request, queryset):
+    """Admin action for photo orders and ID card requests alike: asks Razorpay
+    whether each selected unpaid one was paid, and marks it paid if so."""
+    from .reconcile import NOT_CHECKED, PAID, enabled, reconcile
+    from .services import ProviderError
+
+    if not enabled():
+        messages.warning(request, "Razorpay isn't set up here (test mode), so there's nothing to check.")
+        return
+    model = queryset.model
+    rows = list(queryset.filter(status__in=[model.CREATED, model.FAILED]))
+    paid, unpaid, errors = [], 0, []
+    for row in rows[:200]:
+        try:
+            outcome = reconcile(row)
+        except ProviderError as exc:
+            errors.append(f"{row}: {exc}")
+            continue
+        if outcome == PAID:
+            paid.append(str(row))
+        elif outcome != NOT_CHECKED:
+            unpaid += 1
+    if paid:
+        messages.success(request, f"Paid on Razorpay, now marked paid (photos/receipts go out as usual): "
+                                  f"{', '.join(paid)}.")
+    if unpaid:
+        messages.info(request, f"{unpaid} not paid on Razorpay.")
+    for error in errors[:5]:
+        messages.error(request, f"Couldn't check {error}")
+    if not rows:
+        messages.info(request, "None of the selected is awaiting payment or failed.")
+
+
 class ReadOnlyInline(admin.TabularInline):
     extra = 0
     can_delete = False
@@ -58,8 +91,12 @@ class OrderAdmin(admin.ModelAdmin):
                      "event__institution__name", "event__name")
     date_hierarchy = "created_at"
     inlines = [PaymentInline, DeliveryInline, ItemInline]
-    actions = ["send_whatsapp_by_hand", "send_email_by_hand", "mark_delivered", "resend_whatsapp", "resend_email",
-               "reissue_links", "refulfil"]
+    actions = ["check_payment", "send_whatsapp_by_hand", "send_email_by_hand", "mark_delivered", "resend_whatsapp",
+               "resend_email", "reissue_links", "refulfil"]
+
+    @admin.action(description="Check payment with Razorpay (awaiting payment / failed)")
+    def check_payment(self, request, queryset):
+        check_with_razorpay(request, queryset)
     readonly_fields = ("public_id", "institution", "event", "kind", "rupees", "breakdown", "status", "name", "email", "phone",
                        "deliver_whatsapp", "deliver_email", "razorpay_order_id", "download_link", "created_at",
                        "paid_at", "delivered_at", "released_at")

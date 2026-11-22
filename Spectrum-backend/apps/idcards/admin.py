@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.core.models import delete_files
 from apps.core.tasks import enqueue
 from apps.core.xlsx import workbook_bytes
-from apps.orders.admin import badge
+from apps.orders.admin import badge, check_with_razorpay
 from spectrum.storages import private_storage
 
 from .models import DuplicateIdCardRequest
@@ -57,7 +57,12 @@ class DuplicateIdCardRequestAdmin(admin.ModelAdmin):
     fields = (*readonly_fields, "shipment_receipt", "handled")
     formfield_overrides = {DuplicateIdCardRequest._meta.get_field("shipment_receipt").__class__: {
         "widget": ReceiptInput}}
-    actions = ["export_selected", "mark_done", "mark_not_done", "resend_receipt"]
+    actions = ["check_payment", "export_selected", "mark_done", "mark_not_done", "resend_receipt"]
+
+    @admin.action(description="Check payment with Razorpay (awaiting payment / failed)")
+    def check_payment(self, request, queryset):
+        check_with_razorpay(request, queryset)
+
     # Adds the "Export selected" button above the filters.
     change_list_template = "admin/idcards/duplicateidcardrequest/change_list.html"
 

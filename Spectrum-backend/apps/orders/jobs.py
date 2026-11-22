@@ -17,6 +17,15 @@ from spectrum.storages import private_storage
 log = logging.getLogger(__name__)
 
 
+@job("orders.reconcile_payments")
+def reconcile_payments() -> None:
+    """Recent unpaid orders that Razorpay says were paid become paid (see reconcile.py).
+    Called often by the worker; does the check only once every six hours."""
+    from .reconcile import reconcile_if_due
+
+    reconcile_if_due()
+
+
 @job("orders.fulfil_order")
 def fulfil_order(order_id: str) -> None:
     from apps.catalog.models import EventPhoto
