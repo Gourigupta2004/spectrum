@@ -132,8 +132,10 @@ class SchoolClassAdmin(BulkUploadMixin, admin.ModelAdmin):
     list_select_related = ("institution",)
     search_fields = ("name", "institution__name")
     prepopulated_fields = {"slug": ("name",)}
-    fields = ("institution", "name", "slug", "group", "comment", "first_submitted_at", "submitted_at")
-    readonly_fields = ("first_submitted_at", "submitted_at")
+    fields = ("institution", "name", "slug", "group", "comment", "first_submitted_at", "submitted_at",
+              "submitted_by", "submitted_by_phone", "submitted_by_email")
+    readonly_fields = ("first_submitted_at", "submitted_at", "submitted_by", "submitted_by_phone",
+                       "submitted_by_email")
     autocomplete_fields = ("institution",)
     actions = ["download_photos", "unlock_for_institution"]
 
@@ -219,7 +221,7 @@ class CaptionItemForm(forms.ModelForm):
             item.status = item.requested
             item.updated_at = timezone.now()
             # Back with the institution: the previous teacher's details no longer apply.
-            item.action_by = item.action_by_phone = ""
+            item.action_by = item.action_by_phone = item.action_by_email = ""
             if item.status == CaptionStatus.NEEDS_APPROVAL and "caption" not in self.changed_data:
                 item.caption = ""  # unless a new title was typed in the same save
         if commit:
@@ -255,8 +257,8 @@ class CaptionItemInline(admin.TabularInline):
     fk_name = "workspace"
     extra = 0
     fields = ("image", "moment_title", "caption", "requested", "status", "action_by",
-              "action_by_phone", "updated_at")
-    readonly_fields = ("image", "status", "action_by", "action_by_phone", "updated_at")
+              "action_by_phone", "action_by_email", "updated_at")
+    readonly_fields = ("image", "status", "action_by", "action_by_phone", "action_by_email", "updated_at")
     ordering = ("sort_order", "pk")
     formfield_overrides = {
         models.TextField: {"widget": forms.Textarea(attrs={"rows": 3, "cols": 34})},
@@ -319,7 +321,8 @@ class CaptionWorkspaceAdmin(BulkUploadMixin, admin.ModelAdmin):
             raise PermissionDenied
         workspace = get_object_or_404(CaptionWorkspace, pk=object_id)
         items = sorted(workspace.items.all(), key=lambda i: (natural_key(i.moment_title), i.pk))
-        rows = [("File name", "Image (S3 link)", "Title", "Status", "Action by", "Mobile number", "Updated")]
+        rows = [("File name", "Image (S3 link)", "Title", "Status", "Action by", "Mobile number", "Email",
+                 "Updated")]
         for item in items:
             rows.append((
                 item.source_name or item.moment_title,
@@ -328,9 +331,10 @@ class CaptionWorkspaceAdmin(BulkUploadMixin, admin.ModelAdmin):
                 item.get_status_display(),
                 item.action_by,
                 item.action_by_phone,
+                item.action_by_email,
                 timezone.localtime(item.updated_at).strftime("%d %b %Y, %H:%M"),
             ))
-        content = workbook_bytes(rows, widths=(30, 85, 60, 14, 22, 16, 18), sheet_name="Titles")
+        content = workbook_bytes(rows, widths=(30, 85, 60, 14, 22, 16, 28, 18), sheet_name="Titles")
         filename = f"{slugify(str(workspace.institution)) or 'workspace'}-titles.xlsx"
         response = HttpResponse(
             content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

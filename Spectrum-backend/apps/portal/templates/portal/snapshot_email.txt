@@ -1,0 +1,11 @@
+Hi {{ name }},
+
+This is a copy of what you locked on the Spectrum institution portal for {{ institutions }}. Spectrum keeps the same record. The attached PDF{{ records|length|pluralize }} show{{ records|length|pluralize:"s," }} each one exactly as it was submitted.
+{% for record in records %}
+{{ record.reference }} · {{ record.created_at|date:"d M Y, h:i A" }}
+{{ record.action }} — {{ record.subject }}
+{% if record.content.type == "caption" %}"{{ record.content.title }}"{% else %}{% for student in record.content.students %}{{ student.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}
+{% endfor %}
+If anything here isn't what you submitted, reply to this email straight away.
+
+Spectrum

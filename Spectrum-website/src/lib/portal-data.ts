@@ -13,6 +13,7 @@ import {
   type CaptionStatus,
 } from "./caption-data";
 import { authStore, portalFetch } from "./portal-session";
+import type { Signer } from "./portal-signer";
 import { captionStore, createStore, namesStore, useStore } from "./portal-store";
 import {
   classes as demoClasses,
@@ -76,6 +77,7 @@ type Resolve = (
   patch: Partial<CaptionItem>,
   by: string,
   phone: string,
+  email: string,
 ) => void;
 
 export function useResolveCaption(): { resolve: Resolve; error: string } {
@@ -88,6 +90,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
       patch: Partial<CaptionItem>;
       by: string;
       phone: string;
+      email: string;
     }) =>
       portalFetch<CaptionItem>(`/api/portal/captions/${v.id}/resolve/`, {
         method: "POST",
@@ -96,6 +99,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
           text: v.patch.caption ?? "",
           actionBy: v.by,
           actionByPhone: v.phone,
+          actionByEmail: v.email,
         },
       }),
     onMutate: async (v) => {
@@ -111,6 +115,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
                 status: v.status,
                 actionBy: v.by,
                 actionByPhone: v.phone,
+                actionByEmail: v.email,
                 updatedAt: todayLabel(),
               }
             : i,
@@ -131,7 +136,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
   });
 
   const resolve = useCallback<Resolve>(
-    (id, status, patch, by, phone) => {
+    (id, status, patch, by, phone, email) => {
       if (!hasApi) {
         captionStore.set((prev) =>
           prev.map((i) =>
@@ -142,6 +147,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
                   status,
                   actionBy: by,
                   actionByPhone: phone,
+                  actionByEmail: email,
                   updatedAt: todayLabel(),
                 }
               : i,
@@ -149,7 +155,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
         );
         return;
       }
-      mutation.mutate({ id, status, patch, by, phone });
+      mutation.mutate({ id, status, patch, by, phone, email });
     },
     [mutation],
   );
@@ -473,7 +479,7 @@ export function useClassExtras(classId: string) {
    * clock to finish the rest.
    */
   const submitClass = useCallback(
-    async (flushNames: () => Promise<void>) => {
+    async (flushNames: () => Promise<void>, signer: Signer) => {
       if (!hasApi) {
         const named = Object.entries(namesStore.get())
           .filter(([id, name]) => id.startsWith(`${classId}-`) && name.trim())
@@ -490,7 +496,15 @@ export function useClassExtras(classId: string) {
       await flushNames();
       const result = await portalFetch<SchoolClass & { lockedIds: string[] }>(
         `/api/portal/classes/${encodeURIComponent(classId)}/submit/`,
-        { method: "POST" },
+        {
+          method: "POST",
+          // Who is submitting: the record of the names it locks is emailed to them.
+          json: {
+            submittedBy: signer.name.trim(),
+            submittedByPhone: signer.phone.trim(),
+            submittedByEmail: signer.email.trim().toLowerCase(),
+          },
+        },
       );
       const { lockedIds, ...state } = result;
       const locked = new Set(lockedIds);

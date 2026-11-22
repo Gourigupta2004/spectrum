@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { SignerFields } from "@/components/spectrum/signer-fields";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Clock, Eye, Lock, MessageSquarePlus, Send, UserPlus, X } from "lucide-react";
 import { classLabel, DEFAULT_EDIT_HOURS, type SchoolClass, type Student } from "@/lib/student-data";
 import { absenteePreviews, useClassExtras, useRoster, useStudentNames } from "@/lib/portal-data";
 import { useStore } from "@/lib/portal-store";
+import { rememberSigner, rememberedSigner, signerReady, type Signer } from "@/lib/portal-signer";
 import { useOpenRosterGuidelines } from "@/lib/roster-guidelines";
 import { usePortalCopy } from "@/lib/use-portal-copy";
 import { fill } from "@/lib/text";
@@ -186,8 +188,8 @@ function ClassRoster() {
           setPhase("review");
           toNames();
         }}
-        onSubmit={async () => {
-          await submitClass(() => flush());
+        onSubmit={async (signer) => {
+          await submitClass(() => flush(), signer);
           setPhase("edit");
           // The same smooth scroll as Review, to the top: the time-left banner and the locked names.
           window.scrollTo({ top: 0, behavior: "smooth" });
@@ -456,16 +458,18 @@ function SubmitPanel({
   /** Photos still open to name. */
   total: number;
   onReview: () => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: (signer: Signer) => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [signer, setSigner] = useState<Signer>(rememberedSigner);
 
   const submit = async () => {
     setBusy(true);
     setError("");
     try {
-      await onSubmit();
+      await onSubmit(signer);
+      rememberSigner(signer);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit. Please try again.");
     } finally {
@@ -487,7 +491,11 @@ function SubmitPanel({
   const filled =
     "spectrum-fill w-full rounded-2xl py-4 text-base font-semibold disabled:cursor-not-allowed disabled:opacity-40";
   const submitButton = (
-    <button disabled={busy} onClick={() => void submit()} className={filled}>
+    <button
+      disabled={busy || !signerReady(signer)}
+      onClick={() => void submit()}
+      className={filled}
+    >
       <span className="inline-flex items-center justify-center gap-2">
         <Send className="h-5 w-5" /> {busy ? "Submitting…" : "Submit"}
       </span>
@@ -503,7 +511,21 @@ function SubmitPanel({
           </span>
         </button>
       )}
-      {phase === "review" && submitButton}
+      {phase === "review" && (
+        <>
+          {/* Who is submitting: the record of the names this locks is emailed to them. */}
+          <div className="spectrum-border glass mb-4 rounded-2xl p-5">
+            <SignerFields
+              id="class-submit"
+              value={signer}
+              onChange={setSigner}
+              nameLabel="Submitted by"
+              columns={3}
+            />
+          </div>
+          {submitButton}
+        </>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-center text-xs font-medium text-[#ff9b6a]">
           {error}

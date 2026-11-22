@@ -18,6 +18,7 @@ import {
 import { StatusPill } from "@/components/spectrum/status-pill";
 import { GuidelinesModal } from "@/components/spectrum/guidelines-modal";
 import { titleGuidelines } from "@/lib/guidelines";
+import { SignerFields } from "@/components/spectrum/signer-fields";
 import { hasApi } from "@/lib/api";
 import {
   captionStatusLabel,
@@ -33,6 +34,7 @@ import {
   type NewCaption,
 } from "@/lib/portal-data";
 import { usePortalMember } from "@/lib/portal-session";
+import { rememberSigner, rememberedSigner, signerReady, type Signer } from "@/lib/portal-signer";
 import { usePortalCopy } from "@/lib/use-portal-copy";
 
 export const Route = createFileRoute("/portal/workspace/events")({
@@ -443,6 +445,7 @@ function CaptionEditor({
     patch: Partial<CaptionItem>,
     by: string,
     phone: string,
+    email: string,
   ) => void;
   onReplaceImage: (id: string, file: File) => void;
   canManagePhotos: boolean;
@@ -481,6 +484,7 @@ function CaptionEditorInner({
     patch: Partial<CaptionItem>,
     by: string,
     phone: string,
+    email: string,
   ) => void;
   onReplaceImage: (id: string, file: File) => void;
   canManagePhotos: boolean;
@@ -500,14 +504,22 @@ function CaptionEditorInner({
    */
   const mode = item.status === "needs-approval" ? "approve" : "caption";
   const [text, setText] = useState(mode === "caption" ? "" : item.caption);
-  const [by, setBy] = useState(item.actionBy ?? "");
-  const [phone, setPhone] = useState(item.actionByPhone ?? "");
+  // Whoever last submitted from this browser; the details are theirs to change.
+  const [signer, setSigner] = useState<Signer>(() => {
+    const saved = rememberedSigner();
+    return saved.name || saved.email
+      ? saved
+      : {
+          name: item.actionBy ?? "",
+          phone: item.actionByPhone ?? "",
+          email: item.actionByEmail ?? "",
+        };
+  });
   const [phase, setPhase] = useState<"edit" | "review">("edit");
   const photoRef = useRef<HTMLInputElement>(null);
   const hasText = text.trim().length > 0;
-  // Both the name and a usable mobile number are required before acting.
-  const phoneOk = phone.replace(/\D/g, "").length >= 7;
-  const canAct = by.trim().length > 1 && phoneOk;
+  // Name, a usable mobile number and an email (for the record) before acting.
+  const canAct = signerReady(signer);
 
   const byLabel = mode === "caption" ? "Title written by" : "Approved by";
   const submit = () => {
@@ -515,16 +527,18 @@ function CaptionEditorInner({
       item.id,
       mode === "approve" ? "approved" : "corrected",
       { caption: text.trim() },
-      by.trim(),
-      phone.trim(),
+      signer.name.trim(),
+      signer.phone.trim(),
+      signer.email.trim().toLowerCase(),
     );
+    rememberSigner(signer);
     onClose();
   };
   const hint =
     phase === "edit"
       ? "Write the title, then tap Review to check it against the photo."
       : !canAct
-        ? "Add your full name and mobile number to submit."
+        ? "Add your full name, mobile number and email to submit."
         : "Check it against the photo; you can still change it. Submit locks this title.";
 
   return (
@@ -650,41 +664,8 @@ function CaptionEditorInner({
             />
           </div>
 
-          {/* Who acted, and how to reach them: name and mobile number together. */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="caption-by"
-                className="font-display text-[0.72rem] sm:text-[0.68rem] uppercase tracking-[0.2em] text-muted-foreground"
-              >
-                {byLabel} <span className="text-[#ff9b6a]">*</span>
-              </label>
-              <input
-                id="caption-by"
-                value={by}
-                onChange={(e) => setBy(e.target.value)}
-                placeholder="Your full name"
-                className="mt-2 w-full rounded-xl border border-border bg-background/60 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-violet"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="caption-by-phone"
-                className="font-display text-[0.72rem] sm:text-[0.68rem] uppercase tracking-[0.2em] text-muted-foreground"
-              >
-                Mobile number <span className="text-[#ff9b6a]">*</span>
-              </label>
-              <input
-                id="caption-by-phone"
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Your mobile number"
-                className="mt-2 w-full rounded-xl border border-border bg-background/60 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-violet"
-              />
-            </div>
-          </div>
+          {/* Who acted, how to reach them, and where their record of it goes. */}
+          <SignerFields id="caption-by" value={signer} onChange={setSigner} nameLabel={byLabel} />
 
           <div>
             {/* Review in place, then act — see the steps at the top of this component. */}

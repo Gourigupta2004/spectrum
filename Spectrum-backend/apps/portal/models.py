@@ -246,6 +246,8 @@ class CaptionItem(ProcessedImage):
     action_by = models.CharField(max_length=120, blank=True)
     action_by_phone = models.CharField("action by (phone)", max_length=20, blank=True,
                                        help_text="Mobile number given alongside the name when the action was taken.")
+    action_by_email = models.EmailField("action by (email)", blank=True,
+                                        help_text="Where the record of what was locked was emailed (System › Snapshots).")
     updated_at = models.DateTimeField(default=timezone.now)
     sort_order = models.PositiveIntegerField("order", default=0)
 
@@ -321,6 +323,11 @@ class SchoolClass(models.Model):
     # window, recorded once it has passed (classes submitted before windows
     # existed locked at their one Submit).
     submitted_at = models.DateTimeField("names submitted", null=True, blank=True)
+    # Who pressed Submit last: a class that then locks by itself emails them
+    # the record of the names it locked (System › Snapshots).
+    submitted_by = models.CharField(max_length=120, blank=True)
+    submitted_by_phone = models.CharField("submitted by (phone)", max_length=20, blank=True)
+    submitted_by_email = models.EmailField("submitted by (email)", blank=True)
 
     class Meta:
         ordering = ["institution", "sort_key", "pk"]
@@ -351,21 +358,36 @@ class SchoolClass(models.Model):
         return self.first_submitted_at + timedelta(hours=self.edit_hours)
 
     def lock_if_due(self) -> None:
-        """Records the automatic submit once the window has run out."""
+        """Records the automatic submit once the window has run out, with a
+        snapshot of the names it locked (only the request that locks it)."""
         if self.submitted_at is None and self.deadline and timezone.now() >= self.deadline:
-            self.submitted_at = self.deadline
-            self.save(update_fields=["submitted_at"])
+            with transaction.atomic():
+                locked = type(self).objects.filter(pk=self.pk, submitted_at=None).update(submitted_at=self.deadline)
+                self.submitted_at = self.deadline
+                if locked:
+                    from .snapshots import for_auto_lock
+
+                    for_auto_lock(self)
 
     @classmethod
     def lock_all_due(cls) -> int:
         hours = class_edit_hours()
         cutoff = timezone.now() - timedelta(hours=hours)
-        due = list(cls.objects.filter(submitted_at=None, first_submitted_at__lte=cutoff))
+        due = list(cls.objects.select_related("institution").filter(submitted_at=None, first_submitted_at__lte=cutoff))
+        from .snapshots import for_auto_lock
+
+        locked = 0
         for school_class in due:
             school_class.edit_hours = hours
             school_class.submitted_at = school_class.deadline
-        cls.objects.bulk_update(due, ["submitted_at"], batch_size=500)
-        return len(due)
+            # One class at a time, and only if still open: each lock takes its
+            # snapshot once, whichever request or the worker gets there first.
+            with transaction.atomic():
+                if cls.objects.filter(pk=school_class.pk, submitted_at=None).update(
+                        submitted_at=school_class.submitted_at):
+                    for_auto_lock(school_class)
+                    locked += 1
+        return locked
 
     def save(self, *args, **kwargs):
         if not self.slug:

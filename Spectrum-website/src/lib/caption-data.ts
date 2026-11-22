@@ -35,6 +35,8 @@ export type CaptionItem = {
   actionBy?: string;
   /** The mobile number given alongside the name when the action was taken. */
   actionByPhone?: string;
+  /** Where the record of what was locked was emailed. */
+  actionByEmail?: string;
 };
 
 /** On-screen wording; the status values underneath keep their historic names. */

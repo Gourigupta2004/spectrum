@@ -1,0 +1,32 @@
+<!doctype html>
+<html><body style="margin:0;background:#221F29;font-family:Arial,sans-serif;color:#F6F4F1">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+    <table role="presentation" width="100%" style="max-width:560px;background:#1C1A22;border-radius:16px" cellpadding="0" cellspacing="0">
+      <tr><td style="height:4px;background:linear-gradient(90deg,#FFC93C,#FF8A3D,#E8503A,#2FBF8F,#7C4DE0,#D6339A);border-radius:16px 16px 0 0"></td></tr>
+      <tr><td style="padding:32px">
+        <h1 style="margin:0 0 12px;font-family:Georgia,serif;font-size:24px;font-weight:normal">Your record of what you submitted</h1>
+        <p style="margin:0 0 20px;color:#C3BEC9;font-size:15px;line-height:1.5">
+          Hi {{ name }}, this is a copy of what you locked on the Spectrum institution portal for
+          <strong style="color:#F6F4F1">{{ institutions }}</strong>. Spectrum keeps the same record. The attached
+          PDF{{ records|length|pluralize }} show{{ records|length|pluralize:"s," }} each one exactly as it was submitted.
+        </p>
+        {% for record in records %}
+        <div style="margin:0 0 14px;padding:14px 16px;border:1px solid #3A3644;border-radius:12px">
+          <p style="margin:0;color:#2FBF8F;font-size:12px;letter-spacing:1px">{{ record.reference }} · {{ record.created_at|date:"d M Y, h:i A" }}</p>
+          <p style="margin:6px 0 0;font-size:15px"><strong>{{ record.action }}</strong> — {{ record.subject }}</p>
+          {% if record.content.type == "caption" %}
+          <p style="margin:8px 0 0;color:#F6F4F1;font-size:15px">“{{ record.content.title }}”</p>
+          {% else %}
+          <p style="margin:8px 0 0;color:#C3BEC9;font-size:14px;line-height:1.5">
+            {% for student in record.content.students %}{{ student.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+          </p>
+          {% endif %}
+        </div>
+        {% endfor %}
+        <p style="margin:20px 0 0;color:#C3BEC9;font-size:12px;line-height:1.5">
+          If anything here isn't what you submitted, reply to this email straight away.
+        </p>
+      </td></tr>
+    </table>
+  </td></tr></table>
+</body></html>

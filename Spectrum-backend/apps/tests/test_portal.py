@@ -33,6 +33,11 @@ def make_spectrum_user(username="ops", password="team-pass-123", **extra):
     return user
 
 
+# Who presses Submit on a class: the record of the names goes to this email.
+SUBMITTER = {"submittedBy": "R. Menon", "submittedByPhone": "98765 43210",
+             "submittedByEmail": "teacher@school.in"}
+
+
 class PortalTests(SpectrumTestCase):
     def setUp(self):
         super().setUp()
@@ -150,24 +155,24 @@ class PortalTests(SpectrumTestCase):
         theirs = self.caption(self.other_event, "needs-approval")
         ids = [i["id"] for i in self.api("get", "/api/portal/captions/").json()["items"]]
         self.assertEqual(ids, [str(mine.pk)])
-        response = self.api("post", f"/api/portal/captions/{theirs.pk}/resolve/", {"status": "approved", "actionBy": "A. K", "actionByPhone": "9876500000"})
+        response = self.api("post", f"/api/portal/captions/{theirs.pk}/resolve/", {"status": "approved", "actionBy": "A. K", "actionByPhone": "9876500000", "actionByEmail": "teacher@school.in"})
         self.assertEqual(response.status_code, 404)
 
     def test_caption_state_machine(self):
         item = self.caption(self.event, "needs-caption")
         url = f"/api/portal/captions/{item.pk}/resolve/"
         self.assertEqual(self.api("post", url, {"text": "Hello"}).status_code, 400)  # name required
-        data = self.api("post", url, {"text": "Lamp lighting", "actionBy": "R. Menon", "actionByPhone": "98765 43210"}).json()
+        data = self.api("post", url, {"text": "Lamp lighting", "actionBy": "R. Menon", "actionByPhone": "98765 43210", "actionByEmail": "teacher@school.in"}).json()
         self.assertEqual((data["status"], data["caption"]), ("corrected", "Lamp lighting"))
         # Saving locks the item: no teacher can act on it again.
-        self.assertEqual(self.api("post", url, {"text": "Again", "actionBy": "S. Rao", "actionByPhone": "9876500000"}).status_code, 409)
+        self.assertEqual(self.api("post", url, {"text": "Again", "actionBy": "S. Rao", "actionByPhone": "9876500000", "actionByEmail": "teacher@school.in"}).status_code, 409)
 
         approval = self.caption(self.event, "needs-approval")
         url = f"/api/portal/captions/{approval.pk}/resolve/"
         # The approval screen is the last chance to adjust the wording.
-        data = self.api("post", url, {"status": "approved", "text": "Final wording", "actionBy": "A. Kapoor", "actionByPhone": "9876543210"}).json()
+        data = self.api("post", url, {"status": "approved", "text": "Final wording", "actionBy": "A. Kapoor", "actionByPhone": "9876543210", "actionByEmail": "teacher@school.in"}).json()
         self.assertEqual((data["status"], data["caption"]), ("approved", "Final wording"))
-        self.assertEqual(self.api("post", url, {"status": "approved", "actionBy": "A. Kapoor", "actionByPhone": "9876543210"}).status_code, 409)
+        self.assertEqual(self.api("post", url, {"status": "approved", "actionBy": "A. Kapoor", "actionByPhone": "9876543210", "actionByEmail": "teacher@school.in"}).status_code, 409)
 
     def test_for_correction_is_no_longer_a_tag(self):
         from apps.portal.models import REQUEST_CHOICES
@@ -177,7 +182,7 @@ class PortalTests(SpectrumTestCase):
         # An approval may carry adjusted wording; the photo is then Approved and locked.
         data = self.api("post", f"/api/portal/captions/{item.pk}/resolve/",
                         {"status": "approved", "text": "Adjusted wording", "actionBy": "A. Kapoor",
-                         "actionByPhone": "9876543210"}).json()
+                         "actionByPhone": "9876543210", "actionByEmail": "teacher@school.in"}).json()
         self.assertEqual((data["status"], data["caption"]), ("approved", "Adjusted wording"))
 
     def test_institution_cannot_add_photos(self):
@@ -309,7 +314,7 @@ class ClassSubmitTests(SpectrumTestCase):
         self.assertEqual((before["submitted"], before["locked"], before["secondsLeft"]), (False, False, None))
 
         self.name(self.student, "Aarav")
-        result = self.api("post", "/api/portal/classes/6c/submit/").json()
+        result = self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER).json()
         self.assertEqual(result["lockedIds"], [str(self.student.pk)])
         self.assertFalse(result["locked"])
         self.assertAlmostEqual(result["secondsLeft"], class_edit_hours() * 3600, delta=60)
@@ -323,7 +328,7 @@ class ClassSubmitTests(SpectrumTestCase):
         self.assertEqual(self.add_absentee().status_code, 200)
         self.assertEqual(self.api("put", "/api/portal/classes/6c/comment/", {"comment": "x"}).status_code, 200)
         first = SchoolClass.objects.get(pk=self.cls.pk).first_submitted_at
-        self.api("post", "/api/portal/classes/6c/submit/")
+        self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER)
         self.assertEqual(SchoolClass.objects.get(pk=self.cls.pk).first_submitted_at, first,
                          "later Submits don't restart the clock")
         self.student.refresh_from_db()
@@ -334,7 +339,7 @@ class ClassSubmitTests(SpectrumTestCase):
         self.assertIsNone(absentee.submitted_at, "an unnamed absentee stays open")
 
     def test_the_class_locks_by_itself_when_the_window_runs_out(self):
-        self.api("post", "/api/portal/classes/6c/submit/")
+        self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER)
         self.run_out_the_clock()
         listed = self.api("get", "/api/portal/classes/").json()["classes"][0]
         self.assertEqual((listed["locked"], listed["secondsLeft"]), (True, None))
@@ -347,14 +352,14 @@ class ClassSubmitTests(SpectrumTestCase):
         self.assertIn("locked", names.json()["error"])
         self.assertEqual(self.api("put", "/api/portal/classes/6c/comment/", {"comment": "x"}).status_code, 409)
         self.assertEqual(self.add_absentee().status_code, 409)
-        self.assertEqual(self.api("post", "/api/portal/classes/6c/submit/").status_code, 409)
+        self.assertEqual(self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER).status_code, 409)
         self.second.refresh_from_db()
         self.assertEqual(self.second.name, "")
 
     def test_housekeeping_records_the_automatic_submit(self):
         from apps.core.jobs import housekeeping
 
-        self.api("post", "/api/portal/classes/6c/submit/")
+        self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER)
         self.run_out_the_clock()
         housekeeping()
         self.cls.refresh_from_db()
@@ -367,7 +372,7 @@ class ClassSubmitTests(SpectrumTestCase):
         page = PortalPage.load()
         page.class_edit_hours = 6
         page.save()
-        result = self.api("post", "/api/portal/classes/6c/submit/").json()
+        result = self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER).json()
         self.assertAlmostEqual(result["secondsLeft"], 6 * 3600, delta=60)
         self.assertEqual(result["editHours"], 6)
         listed = self.api("get", "/api/portal/classes/").json()["classes"][0]
@@ -383,7 +388,7 @@ class ClassSubmitTests(SpectrumTestCase):
 
     def test_the_team_sees_the_window_and_can_unlock_it(self):
         self.name(self.student, "Aarav")
-        self.api("post", "/api/portal/classes/6c/submit/")
+        self.api("post", "/api/portal/classes/6c/submit/", SUBMITTER)
         self.cls.refresh_from_db()
         self.client.force_login(self.make_staff())
         listing = self.client.get("/admin/portal/schoolclass/").content.decode()
@@ -537,7 +542,7 @@ class CaptionWorkspaceTests(SpectrumTestCase):
         give_portal_login(self.institution, "dps-newdelhi", "demo")
         token = self.post("/api/portal/login/", {"username": "dps-newdelhi", "password": "demo"}).json()["access"]
         again = self.client.post(f"/api/portal/captions/{item.pk}/resolve/", json.dumps(
-            {"text": "Chief guest lights the lamp", "actionBy": "S. Rao", "actionByPhone": "9876500000"}),
+            {"text": "Chief guest lights the lamp", "actionBy": "S. Rao", "actionByPhone": "9876500000", "actionByEmail": "teacher@school.in"}),
             content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
         self.assertEqual(again.json()["status"], "corrected")
 
@@ -615,7 +620,7 @@ class CaptionWorkspaceTests(SpectrumTestCase):
         give_portal_login(self.institution, "dps-newdelhi", "demo")
         token = self.post("/api/portal/login/", {"username": "dps-newdelhi", "password": "demo"}).json()["access"]
         again = self.client.post(f"/api/portal/captions/{item.pk}/resolve/", json.dumps(
-            {"text": "Chief guest lights the lamp", "actionBy": "S. Rao", "actionByPhone": "9876500000"}),
+            {"text": "Chief guest lights the lamp", "actionBy": "S. Rao", "actionByPhone": "9876500000", "actionByEmail": "teacher@school.in"}),
             content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
         self.assertEqual(again.json()["status"], "corrected")
 

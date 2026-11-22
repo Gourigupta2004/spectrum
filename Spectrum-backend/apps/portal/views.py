@@ -21,7 +21,8 @@ from .models import (
 )
 
 CAPTION_FIELDS = ("pk", "moment_title", "caption", "requested", "status", "updated_at", "action_by",
-                  "action_by_phone", "web", "thumb", "width", "height", "event__name")
+                  "action_by_phone", "action_by_email", "web", "thumb", "width", "height", "event__name",
+                  "source_name", "institution")
 MAX_PHOTO_BYTES = 40 * 1024 * 1024
 
 
@@ -145,6 +146,7 @@ def caption_dict(row) -> dict:
         "updatedAt": date_label(row.updated_at),
         "actionBy": row.action_by,
         "actionByPhone": row.action_by_phone,
+        "actionByEmail": row.action_by_email,
         "event": row.event.name if row.event_id else "",
     }
 
@@ -218,16 +220,34 @@ def caption_image(request, item_id):
     return caption_dict(item)
 
 
+def signer(data: dict, prefix: str) -> tuple[str, str, str]:
+    """Who is locking something: full name, mobile number and email, all
+    required — the email gets the record of what they locked (snapshots.py)."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    by = text(data, prefix, 120, required=True)
+    if len(by) < 2:
+        raise ApiError("Please add your full name.", field=prefix)
+    phone = text(data, f"{prefix}Phone", 20, required=True)
+    if len(re.sub(r"\D", "", phone)) < 7:
+        raise ApiError("Please add your mobile number.", field=f"{prefix}Phone")
+    email = text(data, f"{prefix}Email", 254).lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise ApiError("Please add your email address: we send you a copy of what you submit.",
+                       field=f"{prefix}Email")
+    return by, phone, email
+
+
 @api(methods=("POST",))
 def caption_resolve(request, item_id):
+    from . import snapshots
+
     member = require_member(request)
     data = request.json
-    by = text(data, "actionBy", 120, required=True)
-    if len(by) < 2:
-        raise ApiError("Please add your full name.", field="actionBy")
-    phone = text(data, "actionByPhone", 20, required=True)
-    if len(re.sub(r"\D", "", phone)) < 7:
-        raise ApiError("Please add your mobile number.", field="actionByPhone")
+    by, phone, email = signer(data, "actionBy")
     wanted = text(data, "status", 30)
     body = text(data, "text", 5000)
     with transaction.atomic():
@@ -239,7 +259,8 @@ def caption_resolve(request, item_id):
         # (re-tagging it there sends it back to the institution).
         if item.status in (CaptionStatus.APPROVED, CaptionStatus.CORRECTED):
             raise ApiError("This title is locked and can no longer be edited.", status=409)
-        fields = ["status", "action_by", "action_by_phone", "updated_at"]
+        fields = ["status", "action_by", "action_by_phone", "action_by_email", "updated_at"]
+        sent_for_approval = item.caption
         if item.status == CaptionStatus.NEEDS_CAPTION:  # first round: the title is written -> Submitted
             if not body:
                 raise ApiError("Write the title first.", field="text")
@@ -255,8 +276,11 @@ def caption_resolve(request, item_id):
             item.status = CaptionStatus.APPROVED
         item.action_by = by
         item.action_by_phone = phone
+        item.action_by_email = email
         item.updated_at = timezone.now()
         item.save(update_fields=fields)
+        snapshots.for_caption(request, member, item, approved=item.status == CaptionStatus.APPROVED,
+                              sent_for_approval=sent_for_approval)
     return caption_dict(item)
 
 
@@ -348,14 +372,23 @@ def class_submit(request, slug):
     the first Submit starts the clock — the Individual photos TTL (Institution portal pages) to name the rest, add
     absentees and comment, after which the whole class locks by itself.
     """
+    from . import snapshots
+
     member = require_member(request)
     cls = editable_class(member, request, slug)
+    cls.submitted_by, cls.submitted_by_phone, cls.submitted_by_email = signer(request.json, "submittedBy")
     now = timezone.now()
     with transaction.atomic():
+        fields = ["submitted_by", "submitted_by_phone", "submitted_by_email"]
         if cls.first_submitted_at is None:
             cls.first_submitted_at = now
-            cls.save(update_fields=["first_submitted_at"])
-        Student.objects.filter(school_class=cls, submitted_at=None).exclude(name="").update(submitted_at=now)
+            fields.append("first_submitted_at")
+        cls.save(update_fields=fields)
+        newly = list(Student.objects.select_for_update().filter(school_class=cls, submitted_at=None)
+                     .exclude(name="").values_list(*snapshots.STUDENT_FIELDS))
+        Student.objects.filter(pk__in=[row[0] for row in newly]).update(submitted_at=now)
+        if newly:  # the record of exactly the names this Submit locked
+            snapshots.for_students(request, member, cls, newly)
     locked = Student.objects.filter(school_class=cls).exclude(submitted_at=None).values_list("pk", flat=True)
     return {**submission_dict(cls), "lockedIds": [str(pk) for pk in locked]}
 

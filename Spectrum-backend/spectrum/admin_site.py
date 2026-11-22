@@ -19,7 +19,7 @@ GROUPS = [
     ("Inbox", ["content.enquiry", "orders.order", "orders.delivery"]),
     # One module for every ID card service; duplicate cards are the first.
     ("ID cards", ["idcards.duplicateidcardrequest"]),
-    ("System", ["core.task", "auth.user", "catalog.institutionkind"]),
+    ("System", ["core.snapshot", "core.task", "auth.user", "catalog.institutionkind"]),
 ]
 
 
