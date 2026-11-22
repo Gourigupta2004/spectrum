@@ -34,6 +34,8 @@ export type Institution = {
   /** Supplied by the API (and derived in demo mode) for the homepage click-through. */
   eventCount?: number;
   firstEventSlug?: string | null;
+  /** False when the institution has no parents' login yet (the API sends it; demo: unset = open). */
+  parentAccess?: boolean;
 };
 
 export const institutions: Institution[] = [

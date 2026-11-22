@@ -135,6 +135,22 @@ class SiteSettings(SingletonModel):
     error_body = para("Something went wrong on our end. You can try refreshing or head back home.")
     error_retry = line("Try again", 60)
 
+    # The parents' verification, asked before an institution's events or photos are shown.
+    parent_gate_eyebrow = line("Parent verification", 60)
+    parent_gate_title = line("Verify to see the photos", 120)
+    parent_gate_body = para(
+        "To protect students' privacy, {institution}'s events are open only to its parents. Enter the username "
+        "and password your institution gave you.",
+        help_text="{institution} is filled in with the institution's name.")
+    parent_gate_username = line("Username", 60)
+    parent_gate_password = line("Password", 60)
+    parent_gate_button = line("Verify & view events", 60)
+    parent_gate_error = line("That username or password isn't right. Please check with {institution}.")
+    parent_gate_unavailable = para(
+        "{institution} hasn't set up parent access yet. Please ask the institution for the username and password.")
+    parent_gate_cancel = line("Not now", 40)
+    parent_gate_locked_label = line("Verify to view", 40, help_text="On the blurred event cards.")
+
     class Meta:
         verbose_name = "site settings"
         verbose_name_plural = "site settings"

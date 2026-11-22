@@ -1,12 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { Lock, Check, Play } from "lucide-react";
 import { Orb } from "@/components/spectrum/orb";
 import { CheckoutModal } from "@/components/spectrum/checkout-modal";
+import { ParentGateCard } from "@/components/spectrum/parent-gate";
 import { SuccessOverlay } from "@/components/spectrum/success-overlay";
 import { useSelection } from "@/components/spectrum/selection-context";
-import { getEvent } from "@/lib/data/events";
+import { getEvent, type GalleryData, type LockedGallery } from "@/lib/data/events";
 import type { Order } from "@/lib/data/orders";
 import { seoMeta } from "@/lib/data/site";
 import { fill } from "@/lib/text";
@@ -24,21 +25,50 @@ import { photoAspect } from "@/lib/photo-frame";
  */
 
 export const Route = createFileRoute("/events/$slug")({
+  // The parent's pass lives in this browser, so galleries load client-side only.
+  ssr: false,
   loader: ({ params }) => getEvent(params.slug),
   remountDeps: ({ params }) => params.slug,
   staleTime: 60_000,
-  head: ({ loaderData }) => ({ meta: seoMeta(loaderData?.seo) }),
-  component: GalleryPage,
+  head: ({ loaderData }) => ({
+    // Private to verified parents: keep galleries out of search results.
+    meta: [...seoMeta(loaderData?.seo), { name: "robots", content: "noindex" }],
+  }),
+  component: GalleryRoute,
 });
 
-function GalleryPage() {
-  const {
-    event: galleryEvent,
-    photos: galleryPhotos,
-    videos: galleryVideos,
-    copy,
-    charges,
-  } = Route.useLoaderData();
+function GalleryRoute() {
+  const data = Route.useLoaderData();
+  return "locked" in data ? <LockedPage data={data} /> : <GalleryPage data={data} />;
+}
+
+/** The gallery's place, until the parent verifies for its institution. */
+function LockedPage({ data }: { data: LockedGallery }) {
+  const router = useRouter();
+  return (
+    <div className="grain relative min-h-screen overflow-x-clip pb-24 pt-28">
+      <Orb
+        className="right-[-6%] top-6"
+        colors={["#2fbf8f", "#8b5cf6"]}
+        size={520}
+        opacity={0.09}
+      />
+      <div className="relative z-10 mx-auto max-w-6xl px-6">
+        <Link
+          to="/events"
+          search={{ institution: data.institution.id }}
+          className="-my-1 inline-flex min-h-11 items-center text-xs text-muted-foreground transition-colors hover:text-teal"
+        >
+          ← {data.institution.name}
+        </Link>
+        <ParentGateCard institution={data.institution} onVerified={() => router.invalidate()} />
+      </div>
+    </div>
+  );
+}
+
+function GalleryPage({ data }: { data: GalleryData }) {
+  const { event: galleryEvent, photos: galleryPhotos, videos: galleryVideos, copy, charges } = data;
   const BUNDLE_PRICE = galleryEvent.bundlePrice;
   const VIDEO_PRICE = galleryEvent.pricePerVideo ?? 0;
   const bundleSavings = galleryEvent.bundleSavings;

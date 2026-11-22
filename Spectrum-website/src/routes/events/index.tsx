@@ -1,11 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Search, X } from "lucide-react";
 import { EventCard } from "@/components/spectrum/event-card";
 import { Orb } from "@/components/spectrum/orb";
 import { Highlight } from "@/components/spectrum/highlight";
+import { ParentGateCard } from "@/components/spectrum/parent-gate";
+import { useEventAccess } from "@/hooks/use-event-access";
 import { getEvents } from "@/lib/data/events";
+import { useUnlocked } from "@/lib/parent-access";
 import { seoMeta } from "@/lib/data/site";
 import type { Institution, SpectrumEvent } from "@/lib/spectrum-data";
 
@@ -42,6 +45,7 @@ function matches(query: string, e: SpectrumEvent, inst: Institution | undefined)
 
 function EventsPage() {
   const { institution, q } = Route.useSearch();
+  const navigate = useNavigate();
   const { copy, types, events, institutions } = Route.useLoaderData();
   const [filter, setFilter] = useState("All");
   const [inst, setInst] = useState<string | undefined>(institution);
@@ -67,6 +71,11 @@ function EventsPage() {
 
   const instObj = institutions.find((i) => i.id === inst);
   const byId = new Map(institutions.map((i) => [i.id, i]));
+  const access = useEventAccess(events, institutions);
+  // Picking an institution asks for its parents' login before anything of
+  // it is listed; with every institution shown, cards stay blurred and locked.
+  const unlocked = useUnlocked();
+  const gated = instObj !== undefined && !unlocked.has(instObj.id);
 
   const list = events.filter((e) => {
     if (inst && e.institutionId !== inst) return false;
@@ -102,77 +111,90 @@ function EventsPage() {
           <Highlight text={copy.title} />
         </motion.h1>
 
-        <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          {/* Bled to the screen edges on a phone so a chip scrolling past the
+        {gated ? (
+          <ParentGateCard
+            institution={{ id: instObj.id, name: instObj.name, parentAccess: instObj.parentAccess }}
+            // Verifying stores the pass, which re-renders this page unlocked.
+            onVerified={() => undefined}
+            onCancel={() => navigate({ to: "/institutions" })}
+          />
+        ) : (
+          <>
+            <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              {/* Bled to the screen edges on a phone so a chip scrolling past the
               edge reads as "more this way" instead of as a clipped row. */}
-          <div className="no-scrollbar -mx-6 flex gap-3 overflow-x-auto px-6 pb-2 md:mx-0 md:px-0 md:pb-0">
-            {filters.map((f) => (
-              <button
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                className={`spectrum-border shrink-0 rounded-full px-5 py-2 text-xs transition-colors ${
-                  filter === f.key ? "bg-violet text-foreground" : "text-foreground"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-            {instObj && (
-              <button
-                onClick={() => setInst(undefined)}
-                title="Show every institution's events"
-                className="spectrum-border shrink-0 rounded-full bg-background/60 px-5 py-2 text-xs font-semibold text-foreground"
-              >
-                {instObj.name} ×
-              </button>
-            )}
-          </div>
+              <div className="no-scrollbar -mx-6 flex gap-3 overflow-x-auto px-6 pb-2 md:mx-0 md:px-0 md:pb-0">
+                {filters.map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => setFilter(f.key)}
+                    className={`spectrum-border shrink-0 rounded-full px-5 py-2 text-xs transition-colors ${
+                      filter === f.key ? "bg-violet text-foreground" : "text-foreground"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+                {instObj && (
+                  <button
+                    onClick={() => setInst(undefined)}
+                    title="Show every institution's events"
+                    className="spectrum-border shrink-0 rounded-full bg-background/60 px-5 py-2 text-xs font-semibold text-foreground"
+                  >
+                    {instObj.name} ×
+                  </button>
+                )}
+              </div>
 
-          <form
-            role="search"
-            onSubmit={(e) => e.preventDefault()}
-            className="spectrum-border glass flex items-center gap-2 rounded-full p-1 md:w-72 md:shrink-0"
-          >
-            <Search className="ml-3 h-4 w-4 shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={copy.searchPlaceholder}
-              aria-label={copy.searchPlaceholder}
-              autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+              <form
+                role="search"
+                onSubmit={(e) => e.preventDefault()}
+                className="spectrum-border glass flex items-center gap-2 rounded-full p-1 md:w-72 md:shrink-0"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </form>
-        </div>
+                <Search className="ml-3 h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={copy.searchPlaceholder}
+                  aria-label={copy.searchPlaceholder}
+                  autoComplete="off"
+                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </form>
+            </div>
 
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((e, i) => (
-            <EventCard
-              key={e.slug}
-              event={e}
-              index={i}
-              photosLabel={copy.photosLabel}
-              pricePrefix={copy.pricePrefix}
-            />
-          ))}
-        </div>
-        {list.length === 0 && (
-          <p className="mt-16 text-center text-sm text-muted-foreground">
-            {query.trim() ? copy.searchEmpty.replace("{query}", query.trim()) : copy.emptyState}
-          </p>
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {list.map((e, i) => (
+                <EventCard
+                  key={e.slug}
+                  event={e}
+                  index={i}
+                  photosLabel={copy.photosLabel}
+                  pricePrefix={copy.pricePrefix}
+                  {...access.cardProps(e)}
+                />
+              ))}
+            </div>
+            {list.length === 0 && (
+              <p className="mt-16 text-center text-sm text-muted-foreground">
+                {query.trim() ? copy.searchEmpty.replace("{query}", query.trim()) : copy.emptyState}
+              </p>
+            )}
+          </>
         )}
       </div>
+      {access.dialog}
     </div>
   );
 }

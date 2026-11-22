@@ -26,6 +26,19 @@ export const siteCopy = {
   errorTitle: "This page didn't load",
   errorBody: "Something went wrong on our end. You can try refreshing or head back home.",
   errorRetry: "Try again",
+  // Parent verification, asked before an institution's events or photos are shown.
+  parentGateEyebrow: "Parent verification",
+  parentGateTitle: "Verify to see the photos",
+  parentGateBody:
+    "To protect students' privacy, {institution}'s events are open only to its parents. Enter the username and password your institution gave you.",
+  parentGateUsername: "Username",
+  parentGatePassword: "Password",
+  parentGateButton: "Verify & view events",
+  parentGateError: "That username or password isn't right. Please check with {institution}.",
+  parentGateUnavailable:
+    "{institution} hasn't set up parent access yet. Please ask the institution for the username and password.",
+  parentGateCancel: "Not now",
+  parentGateLockedLabel: "Verify to view",
 };
 
 export const homeCopy = {

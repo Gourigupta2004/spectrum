@@ -115,13 +115,15 @@ class ProcessedImage(models.Model):
     VARIANTS maps a variant field name to its longest edge in pixels. Subclasses may
     add variant fields (EventPhoto adds `preview`) and list watermarked ones in
     WATERMARKED, marked with WATERMARK_TEXT (or `watermark_text()`, for wording
-    that changes with the row). The worker fills the variants; web requests
-    never touch Pillow.
+    that changes with the row), and blurred ones in BLURRED. The worker fills
+    the variants; web requests never touch Pillow.
     """
 
     VARIANTS: dict[str, int] = {"web": 1600, "thumb": 400}
     WATERMARKED: frozenset[str] = frozenset()
     WATERMARK_TEXT = "Preview Only"
+    # Variants rendered blurred, for pictures the public may only glimpse.
+    BLURRED: frozenset[str] = frozenset()
 
     original = models.FileField(
         "image",
@@ -228,3 +230,4 @@ class UploadBatchFile(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["batch", "client_id"], name="uniq_batch_client")]
+

@@ -50,8 +50,9 @@ export type Order = {
   paid: boolean;
 };
 
-export const createOrder = (input: OrderInput) =>
-  apiFetch<Order>("/api/orders/", { method: "POST", json: input });
+/** `token` is the parent's pass for the event's institution: the backend requires it. */
+export const createOrder = (input: OrderInput, token = "") =>
+  apiFetch<Order>("/api/orders/", { method: "POST", json: input, token });
 
 export const verifyOrder = (id: string, body: Record<string, unknown>) =>
   apiFetch<Order>(`/api/orders/${id}/verify/`, { method: "POST", json: body });
@@ -163,7 +164,11 @@ export async function checkout<T extends Payable>(
  * Creates the order, opens Razorpay Checkout and verifies the payment.
  * Resolves with the paid order, or null if the buyer closed the payment window.
  */
-export async function payForPhotos(input: OrderInput, description: string): Promise<Order | null> {
-  const order = await createOrder(input);
+export async function payForPhotos(
+  input: OrderInput,
+  description: string,
+  token: string,
+): Promise<Order | null> {
+  const order = await createOrder(input, token);
   return checkout(order, (body) => verifyOrder(order.id, body), description);
 }

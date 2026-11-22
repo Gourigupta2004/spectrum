@@ -7,6 +7,7 @@ from apps.core.models import ImageStatus
 from apps.portal.forms import AccessEmailForm, password_status
 from apps.portal.models import PortalAccessEmail
 
+from .forms import InstitutionForm
 from .models import Event, EventPhoto, EventVideo, Institution, InstitutionKind
 from .video_uploads import EventVideoForm
 
@@ -47,8 +48,10 @@ class InstitutionAdmin(AppendOrderMixin, BulkUploadMixin, ImagePreviewMixin, adm
     # No uploader here: student photos are dropped on the institution's
     # workspace ("Individual Photographs Upload"). The mixin stays for its page
     # template, which gives the sign-in rows a tick-all-for-deletion box.
+    form = InstitutionForm
     inlines = (PortalAccessEmailInline,)
-    list_display = ("thumbnail", "name", "short", "city", "kind", "event_count", "is_published", "sort_order")
+    list_display = ("thumbnail", "name", "short", "city", "kind", "event_count", "parent_access", "is_published",
+                    "sort_order")
     list_display_links = ("thumbnail", "name")
     list_editable = ("is_published", "sort_order")
     list_filter = ("kind", "is_published", "offers_duplicate_id_cards")
@@ -56,9 +59,14 @@ class InstitutionAdmin(AppendOrderMixin, BulkUploadMixin, ImagePreviewMixin, adm
     prepopulated_fields = {"slug": ("name",)}
     fieldsets = (
         (None, {"fields": ("name", "short", "slug", "city", "kind", "original", "is_published", "sort_order")}),
+        ("Parent access", {
+            "fields": ("parent_username", "parent_password_new"),
+            "description": "Give these to the institution to pass on to its parents. The website asks for them "
+                           "before it shows this institution's events or photos, and before anything can be "
+                           "bought. Until both are set, nobody can open this institution's galleries."}),
         ("ID cards", {"fields": ("offers_duplicate_id_cards", "duplicate_id_card_price")}),
     )
-    actions = ["reprocess_images", "sign_out_of_portal"]
+    actions = ["reprocess_images", "sign_out_of_portal", "sign_out_parents"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(event_total=Count("events"))
@@ -66,6 +74,10 @@ class InstitutionAdmin(AppendOrderMixin, BulkUploadMixin, ImagePreviewMixin, adm
     @admin.display(description="Events", ordering="event_total")
     def event_count(self, obj):
         return obj.event_total
+
+    @admin.display(description="Parent access", boolean=True)
+    def parent_access(self, obj):
+        return obj.has_parent_login
 
     def get_search_results(self, request, queryset, search_term):
         queryset, _ = super().get_search_results(request, queryset, search_term)
@@ -75,6 +87,11 @@ class InstitutionAdmin(AppendOrderMixin, BulkUploadMixin, ImagePreviewMixin, adm
     def sign_out_of_portal(self, request, queryset):
         PortalAccessEmail.objects.filter(institution__in=queryset).update(token_version=F("token_version") + 1)
         messages.success(request, f"Signed {queryset.count()} institution(s) out of the portal on every device.")
+
+    @admin.action(description="Sign parents out everywhere")
+    def sign_out_parents(self, request, queryset):
+        count = queryset.update(parent_token_version=F("parent_token_version") + 1)
+        messages.success(request, f"Parents of {count} institution(s) must verify again to see their events.")
 
 
 class EventVideoInline(ImagePreviewMixin, admin.TabularInline):

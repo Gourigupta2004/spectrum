@@ -72,6 +72,17 @@ class Institution(ProcessedImage):
     duplicate_id_card_price = models.PositiveIntegerField(
         "duplicate ID card price (₹)", null=True, blank=True,
         help_text="What one duplicate ID card costs at this institution.")
+    # Parent access: one username and password per institution, handed to the
+    # institution to pass on to its parents. The website asks for them before
+    # it shows the institution's events or any of their photos. Kept like a
+    # portal sign-in's: a hash that verification checks, plus an encrypted copy
+    # the team can read back. Bumping the version ends every parent's access.
+    parent_username = models.CharField(
+        "parents' username", max_length=150, blank=True,
+        help_text="What parents type, with the password, to see this institution's events and photos.")
+    parent_password = models.CharField(max_length=128, blank=True, editable=False)
+    parent_password_encrypted = models.CharField(max_length=512, blank=True, editable=False)
+    parent_token_version = models.PositiveIntegerField(default=1, editable=False)
 
     class Meta:
         ordering = ["sort_order", "name"]
@@ -84,9 +95,46 @@ class Institution(ProcessedImage):
         if self.offers_duplicate_id_cards and not self.duplicate_id_card_price:
             raise ValidationError({"duplicate_id_card_price": "Set the price of a duplicate ID card to offer them."})
 
+    @property
+    def has_parent_login(self) -> bool:
+        return bool(self.parent_username and self.parent_password)
+
+    def set_parent_password(self, raw: str):
+        """A new password ends every parent's access on every device."""
+        from django.contrib.auth.hashers import make_password
+
+        from apps.core.crypto import encrypt
+
+        self.parent_password = make_password(raw)
+        self.parent_password_encrypted = encrypt(raw)
+        if self.pk:
+            self.parent_token_version += 1
+
+    @property
+    def visible_parent_password(self) -> str:
+        from apps.core.crypto import decrypt
+
+        return decrypt(self.parent_password_encrypted)
+
+    def check_parent_login(self, username: str, raw: str) -> bool:
+        """Usernames ignore letter case (phones capitalise the first letter)."""
+        from django.contrib.auth.hashers import check_password, make_password
+
+        if not self.has_parent_login or username.strip().lower() != self.parent_username.lower():
+            return False
+
+        def upgrade(raw_password):  # the hasher's settings changed: re-hash, keep access
+            self.parent_password = make_password(raw_password)
+            type(self).objects.filter(pk=self.pk).update(parent_password=self.parent_password)
+
+        return check_password(raw, self.parent_password, upgrade)
+
 
 class Event(ProcessedImage):
-    VARIANTS = {"web": 1000, "thumb": 400}
+    # `web` is the sharp cover, sent only to parents verified for the
+    # institution; everyone else gets `blurred` (events lists, homepage).
+    VARIANTS = {"web": 1000, "blurred": 640, "thumb": 400}
+    BLURRED = frozenset({"blurred"})
 
     slug = models.SlugField(
         unique=True, max_length=120, blank=True,
@@ -112,6 +160,7 @@ class Event(ProcessedImage):
     is_published = models.BooleanField("published", default=True)
     sort_order = models.PositiveIntegerField("order", default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+    blurred = models.FileField(storage=public_storage, max_length=255, blank=True, editable=False)
 
     class Meta:
         ordering = ["sort_order", "-date", "pk"]

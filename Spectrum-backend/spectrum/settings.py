@@ -201,6 +201,8 @@ TASKS_EAGER = env_bool("TASKS_EAGER", DEBUG)
 # Portal tokens (signed with SECRET_KEY, no extra dependency).
 PORTAL_ACCESS_TTL = env_int("PORTAL_ACCESS_TTL", 30 * 60)
 PORTAL_REFRESH_TTL = env_int("PORTAL_REFRESH_TTL", 14 * 24 * 3600)
+# How long a parent stays verified for an institution's events in one browser.
+PARENT_ACCESS_TTL = env_int("PARENT_ACCESS_TTL", 30 * 24 * 3600)
 
 # Payments and delivery.
 RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID")

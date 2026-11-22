@@ -1,12 +1,12 @@
 from django.db.models import Count, OuterRef, Q, Subquery
 
-from apps.core.models import ImageStatus, public_url
+from apps.core.models import ImageStatus, public_url, storage_url
 
 from .models import Event, EventPhoto, EventVideo, Institution, InstitutionKind
 
 EVENT_FIELDS = (
     "slug", "name", "date", "date_label", "price_per_photo", "price_per_video", "bundle_price",
-    "is_recent", "is_popular", "web", "institution__slug", "institution__name", "institution__kind__slug",
+    "is_recent", "is_popular", "web", "blurred", "institution__slug", "institution__name", "institution__kind__slug",
 )
 
 
@@ -31,7 +31,9 @@ def event_queryset(newest_first: bool = False):
     )
 
 
-def event_dict(event) -> dict:
+def event_dict(event, sharp: bool = False) -> dict:
+    """`sharp` only for a parent verified for the event's institution: everyone
+    else sees the blurred cover (none at all until it has been made)."""
     return {
         "slug": event.slug,
         "name": event.name,
@@ -45,7 +47,7 @@ def event_dict(event) -> dict:
         "pricePerVideo": event.price_per_video,
         "bundlePrice": event.bundle_price,
         "notForSale": event.not_for_sale,
-        "image": public_url(event.web),
+        "image": public_url(event.web if sharp else event.blurred),
         "tags": event.tags,
     }
 
@@ -57,12 +59,18 @@ def event_list(limit: int | None = None, newest_first: bool = False) -> list[dic
     return [event_dict(event) for event in queryset]
 
 
+def sharp_covers(institution_id: int) -> list[dict]:
+    """The institution's event covers unblurred, for its verified parents."""
+    rows = published_events().filter(institution_id=institution_id).values_list("slug", "web")
+    return [{"slug": slug, "image": storage_url(web)} for slug, web in rows]
+
+
 def institution_list() -> list[dict]:
     first_event = published_events().filter(institution=OuterRef("pk")).order_by("sort_order", "-date", "pk")
     queryset = (
         Institution.objects.filter(is_published=True)
         .select_related("kind")
-        .only("slug", "name", "short", "city", "web", "kind__slug")
+        .only("slug", "name", "short", "city", "web", "kind__slug", "parent_username", "parent_password")
         .order_by("sort_order", "name")
         .annotate(
             event_count=Count("events", filter=Q(events__is_published=True)),
@@ -79,6 +87,8 @@ def institution_list() -> list[dict]:
             "image": public_url(inst.web),
             "eventCount": inst.event_count,
             "firstEventSlug": inst.first_event_slug,
+            # False: parents can't verify yet, so the website says to ask the institution.
+            "parentAccess": inst.has_parent_login,
         }
         for inst in queryset
     ]

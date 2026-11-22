@@ -37,6 +37,12 @@ class SiteSettingsAdmin(SingletonAdmin):
                            "Razorpay charges ₹279. Each is a percentage of the price, rounded to the nearest "
                            "rupee. Orders and requests already made keep the amounts they were made with.",
             "fields": ("gst_percent", "service_charge_percent")}),
+        ("Parent verification", {
+            "description": "Asked before an institution's events or photos are shown. Each institution's "
+                           "username and password are set on the institution (Parent access).",
+            "fields": ("parent_gate_eyebrow", "parent_gate_title", "parent_gate_body", "parent_gate_username",
+                       "parent_gate_password", "parent_gate_button", "parent_gate_error",
+                       "parent_gate_unavailable", "parent_gate_cancel", "parent_gate_locked_label")}),
         ("Default search & sharing", {"fields": ("seo_title", "seo_description", "og_title", "og_description")}),
         ("Error pages", {"classes": ("collapse",), "fields": ("not_found_title", "not_found_body",
                                                              "not_found_cta", "error_title", "error_body",

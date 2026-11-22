@@ -57,6 +57,13 @@ class SpectrumTestCase(TestCase):
         self.event = Event.objects.create(slug="annual-day", name="Annual Day", institution=self.institution,
                                           price_per_photo=29, bundle_price=299)
         self.other_event = Event.objects.create(slug="founders", name="Founder's Day", institution=self.other)
+        # The test client is a parent verified for DPS: galleries and orders need it.
+        self.client.defaults["HTTP_AUTHORIZATION"] = self.parent_auth(self.institution)
+
+    def parent_auth(self, institution) -> str:
+        from apps.catalog.parent_access import issue_pass
+
+        return f"Bearer {issue_pass(institution)['token']}"
 
     def video(self, event, title="Video", sort_order=0):
         from django.core.files.base import ContentFile

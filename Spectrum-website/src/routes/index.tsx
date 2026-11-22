@@ -7,6 +7,7 @@ import { EventCard } from "@/components/spectrum/event-card";
 import { Orb } from "@/components/spectrum/orb";
 import { GlassChips } from "@/components/spectrum/glass-chips";
 import { Highlight } from "@/components/spectrum/highlight";
+import { useEventAccess } from "@/hooks/use-event-access";
 import { getHome } from "@/lib/data/pages";
 import { seoMeta } from "@/lib/data/site";
 
@@ -51,6 +52,9 @@ const INST_GUTTER = 72;
 function Home() {
   const navigate = useNavigate();
   const { copy, heroSlides, stats, services, institutions, events } = Route.useLoaderData();
+  // The featured events show to everyone, so their covers stay blurred until
+  // the parent verifies for that institution; a click asks for its login.
+  const access = useEventAccess(events, institutions);
 
   // Always the institution's own event listing, even when it has a single
   // event: the listing is where the institution's name, filters and event card
@@ -290,7 +294,7 @@ function Home() {
           </h2>
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((e, i) => (
-              <EventCard key={e.slug} event={e} index={i} />
+              <EventCard key={e.slug} event={e} index={i} {...access.cardProps(e)} />
             ))}
           </div>
           <div className="mt-12 text-center">
@@ -303,6 +307,7 @@ function Home() {
           </div>
         </div>
       </section>
+      {access.dialog}
     </div>
   );
 }

@@ -12,10 +12,13 @@ export const hasApi = API_URL.length > 0;
 export class ApiError extends Error {
   status: number;
   field: string | undefined;
-  constructor(status: number, message: string, field?: string) {
+  /** The error response's whole JSON body (e.g. a `code` and its details). */
+  data: Record<string, unknown>;
+  constructor(status: number, message: string, field?: string, data: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.field = field;
+    this.data = data;
   }
 }
 
@@ -39,9 +42,12 @@ export async function apiFetch<T>(path: string, init: Init = {}): Promise<T> {
     throw new ApiError(0, "Could not reach the server. Check your connection and try again.");
   }
   if (!response.ok) {
-    const data = (await response.json().catch(() => ({}))) as { error?: string; field?: string };
+    const data = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      field?: string;
+    } & Record<string, unknown>;
     const message = data.error || response.statusText || `Request failed (${response.status})`;
-    throw new ApiError(response.status, message, data.field);
+    throw new ApiError(response.status, message, data.field, data);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

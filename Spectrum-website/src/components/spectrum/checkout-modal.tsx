@@ -11,6 +11,7 @@ import {
   type Charges,
   type Order,
 } from "@/lib/data/orders";
+import { parentToken } from "@/lib/parent-access";
 import { fill } from "@/lib/text";
 
 const inputClass =
@@ -101,6 +102,7 @@ export function CheckoutModal({
           idempotencyKey,
         },
         `${event.name} · ${event.institution}`,
+        parentToken(event.institutionId),
       );
       if (order) onPaid(order);
     } catch (err) {

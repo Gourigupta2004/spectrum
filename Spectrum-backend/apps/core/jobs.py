@@ -137,7 +137,12 @@ def render_variants(obj) -> dict:
     # Largest first, shrinking the same image in place, so only one bitmap is alive.
     for name, size in sizes:
         image.thumbnail((size, size), Image.Resampling.LANCZOS, reducing_gap=3.0)
-        output = watermark(image, text) if name in obj.WATERMARKED else image
+        if name in obj.WATERMARKED:
+            output = watermark(image, text)
+        elif name in obj.BLURRED:
+            output = blurred(image)
+        else:
+            output = image
         buffer = io.BytesIO()
         output.save(buffer, "WEBP", quality=WEBP_QUALITY, method=4)
         if output is not image:
@@ -150,6 +155,18 @@ def render_variants(obj) -> dict:
     updates["_old_files"] = [name for name in old_files if name not in updates.values()]
     updates["_watermark"] = text
     return updates
+
+
+# How soft a BLURRED variant is: the Gaussian radius as a share of the
+# image's longest edge (about 19 px on a 640 px cover). Enough that nobody in
+# the photo can be recognised, while it still reads as an event.
+BLUR_FRACTION = 0.03
+
+
+def blurred(image):
+    from PIL import ImageFilter
+
+    return image.filter(ImageFilter.GaussianBlur(radius=max(image.size) * BLUR_FRACTION))
 
 
 # Watermark opacity, out of 255: the white letterforms and the dark fringe that

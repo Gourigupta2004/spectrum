@@ -412,7 +412,8 @@ class EventSlugTests(SpectrumTestCase):
         second = self.add(institution=self.other.pk)
         self.assertEqual(first.slug, f"prize-distribution-{first.pk}")
         self.assertEqual(second.slug, f"prize-distribution-{second.pk}")
-        self.assertEqual(self.client.get(f"/api/events/{second.slug}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/events/{second.slug}/",
+                                         HTTP_AUTHORIZATION=self.parent_auth(self.other)).status_code, 200)
 
     def test_existing_and_typed_slugs_are_kept(self):
         self.event.name = "Annual Day 2026"

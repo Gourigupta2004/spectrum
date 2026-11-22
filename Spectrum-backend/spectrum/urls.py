@@ -19,6 +19,8 @@ api = [
     path("contact/", content.contact_submit),
     path("events/", catalog.events),
     path("events/<slug:slug>/", catalog.event_detail),
+    path("parents/verify/", catalog.parent_verify),
+    path("parents/<slug:institution>/covers/", catalog.parent_covers),
     path("portal/access/", portal.access),
     path("portal/login/", portal.login),
     path("portal/refresh/", portal.refresh),

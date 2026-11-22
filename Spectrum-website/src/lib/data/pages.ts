@@ -27,6 +27,7 @@ import {
   type PortalCopy,
 } from "./defaults";
 import type { Seo } from "./site";
+import { rememberEvents } from "./events";
 
 export type HeroSlide = { id: number | string; src: string; caption: string };
 
@@ -65,6 +66,7 @@ const withInstitutionRouting = (list: Institution[]): Institution[] =>
 export async function getHome(): Promise<HomeData> {
   if (hasApi) {
     const data = await apiFetch<HomeData>("/api/pages/home/");
+    rememberEvents(data.events);
     return { ...data, copy: { ...homeCopy, ...data.copy } };
   }
   return {
