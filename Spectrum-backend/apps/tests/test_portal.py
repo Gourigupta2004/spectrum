@@ -624,6 +624,42 @@ class CaptionWorkspaceTests(SpectrumTestCase):
             content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
         self.assertEqual(again.json()["status"], "corrected")
 
+    def test_unlock_empties_the_title_and_keeps_the_tag(self):
+        item = self.upload()
+        url = f"/admin/portal/captionworkspace/{self.workspace.pk}/change/"
+        self.assertIn('name="items-0-unlock"', self.client.get(url).content.decode())
+        give_portal_login(self.institution, "dps-newdelhi", "demo")
+        token = self.post("/api/portal/login/", {"username": "dps-newdelhi", "password": "demo"}).json()["access"]
+        signer = {"actionBy": "S. Rao", "actionByPhone": "9876500000", "actionByEmail": "teacher@school.in"}
+        # Approved by mistake with no change to the wording: back For Approval.
+        # Submitted by mistake: back For Title. The tag stays as it was.
+        cases = (("needs-approval", "approved", {"status": "approved"}),
+                 ("needs-caption", "corrected", {"text": "Prize day 2026"}))
+        for requested, locked, resubmit in cases:
+            CaptionItem.objects.filter(pk=item.pk).update(
+                caption="Lamp lighting", requested=requested, status=locked, action_by="A. Kapoor",
+                action_by_phone="9876543210", action_by_email="teacher@school.in")
+            item.refresh_from_db()
+            response = self.client.post(url, self.caption_form(item, unlock="on"))
+            self.assertEqual(response.status_code, 302, response.content[:500])
+            item.refresh_from_db()
+            self.assertEqual((item.status, item.requested, item.caption, item.action_by, item.action_by_phone,
+                              item.action_by_email), (requested, requested, "", "", "", ""))
+            # The teacher can act on it again.
+            again = self.client.post(f"/api/portal/captions/{item.pk}/resolve/", json.dumps({**resubmit, **signer}),
+                                     content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
+            self.assertEqual(again.json()["status"], locked, again.content[:300])
+
+    def test_saving_without_unlock_leaves_an_approved_item_locked(self):
+        item = self.upload()
+        CaptionItem.objects.filter(pk=item.pk).update(caption="Lamp lighting", requested="needs-approval",
+                                                      status="approved", action_by="A. Kapoor")
+        item.refresh_from_db()
+        url = f"/admin/portal/captionworkspace/{self.workspace.pk}/change/"
+        self.client.post(url, self.caption_form(item, caption="Lamp lighting ceremony"))
+        item.refresh_from_db()
+        self.assertEqual((item.status, item.caption, item.action_by), ("approved", "Lamp lighting ceremony", "A. Kapoor"))
+
 
 class PortalAdminTests(SpectrumTestCase):
     """Where the Spectrum team manages portal sign-ins in the admin."""

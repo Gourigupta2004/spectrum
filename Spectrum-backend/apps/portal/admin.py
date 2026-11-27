@@ -206,7 +206,17 @@ class CaptionItemForm(forms.ModelForm):
     Clearing the title of a submitted item reopens it the same way — it was
     uploaded For Title, so picking that tag again isn't a change by itself —
     and the teacher can write it afresh.
+
+    "Unlock" does the same for any item, approved ones included, without
+    touching the tag: the title is emptied and the item goes back to the state
+    its tag asks for — For Title stays pending a title, For Approval waits for
+    approval again. It's for a teacher who submitted or approved by mistake,
+    even with no change to the wording, so clearing the title can't undo it.
     """
+
+    unlock = forms.BooleanField(
+        label="Unlock", required=False,
+        help_text="Tick and save to empty the title and send the photo back to the institution, tag unchanged.")
 
     class Meta:
         model = CaptionItem
@@ -214,10 +224,13 @@ class CaptionItemForm(forms.ModelForm):
 
     def save(self, commit=True):
         item = super().save(commit=False)
+        unlock = self.cleaned_data.get("unlock")
         retagged = "requested" in self.changed_data
         cleared = ("caption" in self.changed_data and not item.caption.strip()
                    and item.status == CaptionStatus.CORRECTED)
-        if retagged or cleared:
+        if unlock:
+            item.caption = ""
+        if unlock or retagged or cleared:
             item.status = item.requested
             item.updated_at = timezone.now()
             # Back with the institution: the previous teacher's details no longer apply.
@@ -256,7 +269,7 @@ class CaptionItemInline(admin.TabularInline):
     formset = NaturalTitleFormSet
     fk_name = "workspace"
     extra = 0
-    fields = ("image", "moment_title", "caption", "requested", "status", "action_by",
+    fields = ("image", "moment_title", "caption", "requested", "status", "unlock", "action_by",
               "action_by_phone", "action_by_email", "updated_at")
     readonly_fields = ("image", "status", "action_by", "action_by_phone", "action_by_email", "updated_at")
     ordering = ("sort_order", "pk")
