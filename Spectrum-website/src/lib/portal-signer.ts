@@ -1,39 +1,23 @@
 /**
  * Who is locking something on the portal: full name, mobile number and email.
  * Every Submit asks for all three; the email gets a record (a PDF) of exactly
- * what was locked, and Spectrum keeps the same record. The last details used
- * are remembered in this browser so a teacher titling many photos types them
- * once.
+ * what was locked, and Spectrum keeps the same record. Nothing is remembered:
+ * each photo, class or card starts with empty fields, so whoever acts on it
+ * types their own details every time.
  */
 export type Signer = { name: string; phone: string; email: string };
 
-const KEY = "spectrum.portal.signer";
+const KEY = "spectrum.portal.signer"; // no longer written
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const emptySigner: Signer = { name: "", phone: "", email: "" };
 
-export function rememberedSigner(): Signer {
-  if (typeof window === "undefined") return emptySigner;
+// Earlier versions kept the last details in this browser; clear what they left.
+if (typeof window !== "undefined") {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(KEY) || "null") as Partial<Signer> | null;
-    return { ...emptySigner, ...saved };
+    window.localStorage.removeItem(KEY);
   } catch {
-    return emptySigner;
-  }
-}
-
-export function rememberSigner(signer: Signer) {
-  try {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({
-        name: signer.name.trim(),
-        phone: signer.phone.trim(),
-        email: signer.email.trim(),
-      }),
-    );
-  } catch {
-    /* storage unavailable: they type it next time */
+    /* storage unavailable: nothing was kept */
   }
 }
 

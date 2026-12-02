@@ -215,7 +215,8 @@ class CaptionItem(ProcessedImage):
     A photo the institution titles, approves or corrects. Separate from the
     public gallery. A correction is the teacher rewriting the title, so it is
     saved straight into `caption`; re-uploading a file with the same name
-    replaces this row's photo (see `source_name`) and keeps its text and state.
+    replaces this row's photo (see `source_name`) and sends it to the
+    institution afresh, without the last teacher's title or details.
     """
 
     VARIANTS = {"web": 1600, "thumb": 400}
@@ -237,7 +238,7 @@ class CaptionItem(ProcessedImage):
                                     editable=False)
     moment_title = models.CharField(max_length=200, blank=True)
     # The uploaded file's name, the lookup key for re-uploads: a file arriving
-    # with the same name lands in this row (new photo, same title and status).
+    # with the same name lands in this row (new photo, a new round: core/uploads.py `_new_round`).
     source_name = models.CharField("file name", max_length=200, blank=True, editable=False)
     caption = models.TextField("title", blank=True)
     requested = models.CharField(max_length=20, choices=REQUEST_CHOICES, default=CaptionStatus.NEEDS_APPROVAL)

@@ -132,6 +132,12 @@ def summary(request):
     return {"pendingCaptions": pending, "students": students["total"], "named": students["named"]}
 
 
+def caption_version(row) -> str:
+    """Changes whenever the photo changes hands: a teacher's Submit, or the team
+    sending it back (Unlock, a new tag, a re-upload)."""
+    return f"{row.status}|{row.updated_at.isoformat()}"
+
+
 def caption_dict(row) -> dict:
     return {
         "id": str(row.pk),
@@ -144,6 +150,8 @@ def caption_dict(row) -> dict:
         "requested": row.requested,
         "status": row.status,
         "updatedAt": date_label(row.updated_at),
+        # The photo as this page shows it; Submit sends it back (`caption_resolve`).
+        "version": caption_version(row),
         "actionBy": row.action_by,
         "actionByPhone": row.action_by_phone,
         "actionByEmail": row.action_by_email,
@@ -259,6 +267,12 @@ def caption_resolve(request, item_id):
         # (re-tagging it there sends it back to the institution).
         if item.status in (CaptionStatus.APPROVED, CaptionStatus.CORRECTED):
             raise ApiError("This title is locked and can no longer be edited.", status=409)
+        # A page opened before the team sent this photo back (a new tag, Unlock,
+        # a new photo) must not put an earlier teacher's name on the new round.
+        seen = text(data, "version", 100)
+        if seen and seen != caption_version(item):
+            raise ApiError("This photo has changed since you opened it. Reload the page and look at it again.",
+                           status=409)
         fields = ["status", "action_by", "action_by_phone", "action_by_email", "updated_at"]
         sent_for_approval = item.caption
         if item.status == CaptionStatus.NEEDS_CAPTION:  # first round: the title is written -> Submitted

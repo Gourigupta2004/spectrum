@@ -174,6 +174,21 @@ class PortalTests(SpectrumTestCase):
         self.assertEqual((data["status"], data["caption"]), ("approved", "Final wording"))
         self.assertEqual(self.api("post", url, {"status": "approved", "actionBy": "A. Kapoor", "actionByPhone": "9876543210", "actionByEmail": "teacher@school.in"}).status_code, 409)
 
+    def test_a_page_opened_before_the_photo_was_sent_back_cannot_act_on_it(self):
+        item = self.caption(self.event, "needs-approval")
+        seen = next(i for i in self.api("get", "/api/portal/captions/").json()["items"] if i["id"] == str(item.pk))
+        # The team sends it out again (Unlock, a new tag or a re-upload) after the page loaded.
+        CaptionItem.objects.filter(pk=item.pk).update(updated_at=item.updated_at + timedelta(minutes=5))
+        url = f"/api/portal/captions/{item.pk}/resolve/"
+        signer = {"actionBy": "A. Kapoor", "actionByPhone": "9876543210", "actionByEmail": "teacher@school.in"}
+        stale = self.api("post", url, {"status": "approved", "version": seen["version"], **signer})
+        self.assertEqual(stale.status_code, 409)
+        item.refresh_from_db()
+        self.assertEqual((item.status, item.action_by), ("needs-approval", ""), "no teacher's details on it")
+        fresh = next(i for i in self.api("get", "/api/portal/captions/").json()["items"] if i["id"] == str(item.pk))
+        data = self.api("post", url, {"status": "approved", "version": fresh["version"], **signer}).json()
+        self.assertEqual((data["status"], data["actionBy"]), ("approved", "A. Kapoor"))
+
     def test_for_correction_is_no_longer_a_tag(self):
         from apps.portal.models import REQUEST_CHOICES
 
@@ -512,16 +527,22 @@ class CaptionWorkspaceTests(SpectrumTestCase):
             self.post(f"/admin/uploads/{batch.pk}/options/", {"options": {"requested": "needs-approval"}})
         enqueue.assert_any_call("core.refresh_watermark", "portal.captionitem", item.pk)
 
-    def test_reupload_in_a_batch_keeps_its_own_tag_when_retagged(self):
+    def test_reupload_is_a_new_photo_for_the_tag_picked_after_uploading(self):
         item = self.upload()
-        CaptionItem.objects.filter(pk=item.pk).update(status="needs-approval", requested="needs-approval")
+        CaptionItem.objects.filter(pk=item.pk).update(caption="Lamp lighting", status="corrected",
+                                                      action_by="R. Menon", action_by_phone="9876543210",
+                                                      action_by_email="menon@example.com")
         UploadBatch.objects.all().delete()
         self.upload()  # the same file name again: replaces the photo in place
         batch = UploadBatch.objects.get()
         self.assertFalse(batch.files.get().created)
-        self.post(f"/admin/uploads/{batch.pk}/options/", {"options": {"requested": "needs-caption"}})
         item.refresh_from_db()
-        self.assertEqual(item.status, "needs-approval", "a replaced photo keeps its tag, as at upload")
+        self.assertEqual((item.status, item.caption, item.action_by, item.action_by_phone, item.action_by_email),
+                         ("needs-caption", "", "", "", ""), "the last teacher's title and details must not carry over")
+        self.post(f"/admin/uploads/{batch.pk}/options/", {"options": {"requested": "needs-approval"}})
+        item.refresh_from_db()
+        self.assertEqual((item.status, item.requested), ("needs-approval", "needs-approval"))
+        self.assertEqual(item.action_by, "")
 
     def test_clearing_a_submitted_title_in_admin_reopens_it(self):
         item = self.upload()  # uploaded For Title

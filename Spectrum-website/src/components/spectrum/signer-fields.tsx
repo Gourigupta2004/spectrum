@@ -7,7 +7,8 @@ const inputClass =
 
 /**
  * Name, mobile number and email of whoever is submitting — all required. The
- * email receives the record of what they lock.
+ * email receives the record of what they lock. Never filled in for them, not
+ * even by the browser: each submit is typed by the person making it.
  */
 export function SignerFields({
   id,
@@ -40,7 +41,7 @@ export function SignerFields({
             id={`${id}-name`}
             value={value.name}
             onChange={set("name")}
-            autoComplete="name"
+            autoComplete="off"
             placeholder="Your full name"
             className={inputClass}
           />
@@ -53,7 +54,7 @@ export function SignerFields({
             id={`${id}-phone`}
             type="tel"
             inputMode="tel"
-            autoComplete="tel"
+            autoComplete="off"
             value={value.phone}
             onChange={set("phone")}
             placeholder="Your mobile number"
@@ -68,7 +69,7 @@ export function SignerFields({
             id={`${id}-email`}
             type="email"
             inputMode="email"
-            autoComplete="email"
+            autoComplete="off"
             value={value.email}
             onChange={set("email")}
             placeholder="Your email address"

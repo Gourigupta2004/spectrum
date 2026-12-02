@@ -199,7 +199,7 @@ class BulkUploadTests(SpectrumTestCase):
         with students[0].original.open("rb") as handle:
             self.assertEqual(data, handle.read(), "the zip must carry the uploaded original, byte for byte")
 
-    def test_reupload_same_filename_replaces_photo_and_keeps_title(self):
+    def test_reupload_same_filename_replaces_photo_and_starts_a_new_round(self):
         from apps.portal.models import CaptionItem, CaptionWorkspace
 
         workspace = CaptionWorkspace.objects.create(institution=self.institution)
@@ -207,18 +207,22 @@ class BulkUploadTests(SpectrumTestCase):
         item = CaptionItem.objects.get(workspace=workspace)
         self.assertEqual(item.source_name, "6A KRM 2683 M.jpg")
 
-        # The teacher titles it; the edited photo then comes back under the same name.
-        CaptionItem.objects.filter(pk=item.pk).update(caption="Class 6A with Mrs. Mehta", status="corrected")
+        # The teacher titles it; the edited photo then comes back under the same name, For Approval.
+        CaptionItem.objects.filter(pk=item.pk).update(
+            caption="Class 6A with Mrs. Mehta", status="corrected", action_by="R. Menon",
+            action_by_phone="9876543210", action_by_email="menon@example.com")
         before_original, before_web = item.original.name, item.web.name
-        self.upload_to_workspace(workspace, "6A KRM 2683 M.jpg")
+        self.upload_to_workspace(workspace, "6A KRM 2683 M.jpg", requested="needs-approval")
 
         items = list(CaptionItem.objects.filter(workspace=workspace))
         self.assertEqual(len(items), 1, "same file name must land in the same row")
         self.assertNotEqual(items[0].original.name, before_original, "the photo itself must be replaced")
         self.assertEqual(items[0].image_status, ImageStatus.READY, "the new photo must be processed")
         self.assertNotEqual(items[0].web.name, before_web, "the public web copy must be regenerated")
-        self.assertEqual(items[0].caption, "Class 6A with Mrs. Mehta")
-        self.assertEqual(items[0].status, "corrected")
+        # Back with the institution as a new photo: no teacher has acted on this one yet.
+        self.assertEqual((items[0].status, items[0].requested), ("needs-approval", "needs-approval"))
+        self.assertEqual(items[0].caption, "")
+        self.assertEqual((items[0].action_by, items[0].action_by_phone, items[0].action_by_email), ("", "", ""))
 
         # A new name is a new photo.
         self.upload_to_workspace(workspace, "6B KRM 2697 M.jpg")

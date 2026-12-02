@@ -97,6 +97,7 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
         json: {
           status: v.status,
           text: v.patch.caption ?? "",
+          version: v.patch.version ?? "",
           actionBy: v.by,
           actionByPhone: v.phone,
           actionByEmail: v.email,
@@ -126,6 +127,8 @@ export function useResolveCaption(): { resolve: Resolve; error: string } {
     onError: (err, _v, context) => {
       if (context?.previous) client.setQueryData(keys.captions(), context.previous);
       setError(err instanceof Error ? err.message : "Could not save. Please try again.");
+      // e.g. the photo was sent out again meanwhile: show it as it is now.
+      client.invalidateQueries({ queryKey: keys.captions() });
     },
     onSuccess: (item) => {
       client.setQueryData<CaptionItem[]>(keys.captions(), (items = []) =>

@@ -34,7 +34,7 @@ import {
   type NewCaption,
 } from "@/lib/portal-data";
 import { usePortalMember } from "@/lib/portal-session";
-import { rememberSigner, rememberedSigner, signerReady, type Signer } from "@/lib/portal-signer";
+import { emptySigner, signerReady, type Signer } from "@/lib/portal-signer";
 import { usePortalCopy } from "@/lib/use-portal-copy";
 
 export const Route = createFileRoute("/portal/workspace/events")({
@@ -504,17 +504,8 @@ function CaptionEditorInner({
    */
   const mode = item.status === "needs-approval" ? "approve" : "caption";
   const [text, setText] = useState(mode === "caption" ? "" : item.caption);
-  // Whoever last submitted from this browser; the details are theirs to change.
-  const [signer, setSigner] = useState<Signer>(() => {
-    const saved = rememberedSigner();
-    return saved.name || saved.email
-      ? saved
-      : {
-          name: item.actionBy ?? "",
-          phone: item.actionByPhone ?? "",
-          email: item.actionByEmail ?? "",
-        };
-  });
+  // Always empty: whoever acts on this photo types their own details.
+  const [signer, setSigner] = useState<Signer>(emptySigner);
   const [phase, setPhase] = useState<"edit" | "review">("edit");
   const photoRef = useRef<HTMLInputElement>(null);
   const hasText = text.trim().length > 0;
@@ -526,12 +517,11 @@ function CaptionEditorInner({
     onResolve(
       item.id,
       mode === "approve" ? "approved" : "corrected",
-      { caption: text.trim() },
+      { caption: text.trim(), version: item.version ?? "" },
       signer.name.trim(),
       signer.phone.trim(),
       signer.email.trim().toLowerCase(),
     );
-    rememberSigner(signer);
     onClose();
   };
   const hint =

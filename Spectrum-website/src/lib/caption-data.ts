@@ -32,6 +32,11 @@ export type CaptionItem = {
   requested: CaptionRequest;
   status: CaptionStatus;
   updatedAt: string;
+  /**
+   * The photo as the server last sent it. A Submit sends it back so a page
+   * opened before the team sent the photo out again is refused, not saved.
+   */
+  version?: string;
   actionBy?: string;
   /** The mobile number given alongside the name when the action was taken. */
   actionByPhone?: string;

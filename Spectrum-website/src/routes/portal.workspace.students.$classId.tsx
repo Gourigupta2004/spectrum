@@ -6,7 +6,7 @@ import { Check, Clock, Eye, Lock, MessageSquarePlus, Send, UserPlus, X } from "l
 import { classLabel, DEFAULT_EDIT_HOURS, type SchoolClass, type Student } from "@/lib/student-data";
 import { absenteePreviews, useClassExtras, useRoster, useStudentNames } from "@/lib/portal-data";
 import { useStore } from "@/lib/portal-store";
-import { rememberSigner, rememberedSigner, signerReady, type Signer } from "@/lib/portal-signer";
+import { emptySigner, signerReady, type Signer } from "@/lib/portal-signer";
 import { useOpenRosterGuidelines } from "@/lib/roster-guidelines";
 import { usePortalCopy } from "@/lib/use-portal-copy";
 import { fill } from "@/lib/text";
@@ -462,14 +462,13 @@ function SubmitPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [signer, setSigner] = useState<Signer>(rememberedSigner);
+  const [signer, setSigner] = useState<Signer>(emptySigner);
 
   const submit = async () => {
     setBusy(true);
     setError("");
     try {
       await onSubmit(signer);
-      rememberSigner(signer);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit. Please try again.");
     } finally {

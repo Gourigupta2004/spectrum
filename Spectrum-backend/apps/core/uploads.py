@@ -53,6 +53,10 @@ class Target:
     # incoming file gets its photo replaced in place — text and status kept —
     # instead of a new row being created. Non-matching files create rows as usual.
     upsert_by_name: bool = False
+    # `(row, values)`: what a re-upload does to the row it lands in, given the
+    # values a new row would get (defaults and the uploader's picks). Set, the
+    # row counts as part of the batch, so a tag picked after uploading reaches it.
+    on_replace: object = None
     # A routed target: the uploader page lives on `page_parent` (app.Model) and
     # each file's real `parent` FK value is derived from its folder and file
     # name by `route(page_parent_id, filename, folder)`, which may create the
@@ -114,6 +118,22 @@ def _request_tags() -> list[str]:
     from apps.portal.models import REQUEST_CHOICES
 
     return [value for value, _ in REQUEST_CHOICES]
+
+
+def _new_round(item, values: dict) -> None:
+    """
+    A class photograph uploaded again (e.g. the edited photo coming back For
+    Approval) goes to the institution afresh, exactly like a new upload: the
+    batch's tag, an empty title and none of the last teacher's details — they
+    belong to the photo they acted on, which their Snapshot keeps.
+    """
+    from django.utils import timezone
+
+    item.requested = values.get("requested") or item.requested
+    item.status = values.get("status") or item.requested
+    item.caption = ""
+    item.action_by = item.action_by_phone = item.action_by_email = ""
+    item.updated_at = timezone.now()
 
 
 # The class token at the front of a student file name: one or two digits (the
@@ -228,12 +248,14 @@ TARGETS = {
     # A fresh upload always starts by asking the institution for a title; the
     # uploader's "Requested" tag can switch a batch to For Approval.
     # Re-uploading a file with a name the workspace has seen replaces that
-    # row's photo and keeps its title and status.
+    # row's photo and sends it back to the institution as a new one (see
+    # `_new_round`): no title, no teacher's details, the batch's tag.
     "portal.captionitem": Target(
         "portal.CaptionItem", "workspace", "moment_title", "Class Photographs",
         {"status": "needs-caption", "requested": "needs-caption"},
         choices={"requested": _request_tags}, mirror={"requested": "status"},
         retag_exclude={"status__in": ["approved", "corrected"]}, upsert_by_name=True,
+        on_replace=_new_round,
     ),
     "portal.student": Target("portal.Student", "school_class", None, "Student photos", grid_ordering=STUDENT_ORDER),
     # The institution-wide drop, on the institution workspace: class folders
@@ -466,10 +488,12 @@ def commit(request, batch_id):
                     continue
             obj = _matching_row(target, model, parent_attname, parent_value, name)
             if obj is not None:
-                # Same file name, same row: only the photo changes; the title,
-                # status and everything the institution did stay as they are.
+                # Same file name, same row: the photo changes and, unless the
+                # target says what else a re-upload resets, nothing else does.
                 obj.source_name = name[:200]
                 obj.original = key
+                if target.on_replace:
+                    target.on_replace(obj, extra)
                 obj.save()
                 created_row = False
             else:
@@ -506,8 +530,9 @@ def apply_options(request, batch_id):
     """
     A choice picked after uploading (e.g. the "Requested" tag) applies to the
     photos this batch created — the same as picking it first. Rows that
-    replaced an existing photo keep their own tag, as they do at upload, and
-    the target's `retag_exclude` rows (already acted on) are left alone.
+    replaced an existing photo keep their own tag, as they do at upload, unless
+    the target's `on_replace` made them new again; the target's
+    `retag_exclude` rows (already acted on since) are left alone.
     """
     from django.utils import timezone
 
@@ -521,7 +546,8 @@ def apply_options(request, batch_id):
     model = target.model_class
     if any(f.name == "updated_at" for f in model._meta.get_fields()):
         chosen["updated_at"] = timezone.now()
-    rows = model.objects.filter(pk__in=batch.files.filter(created=True).values("object_id"))
+    files = batch.files.all() if target.on_replace else batch.files.filter(created=True)
+    rows = model.objects.filter(pk__in=files.values("object_id"))
     if target.retag_exclude:
         rows = rows.exclude(**target.retag_exclude)
     pks = list(rows.values_list("pk", flat=True))
