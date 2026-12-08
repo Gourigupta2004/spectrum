@@ -5,3 +5,4 @@ Pillow>=11.3
 pillow-heif>=1.1          # HEIC/HEIF (iPhone) uploads; imported only inside the worker
 psycopg[binary]>=3.2      # only needed when DATABASE_URL points at Postgres
 gunicorn>=23
+pypdf>=5                  # reads the uploaded user guide (Help page); imported only on that upload

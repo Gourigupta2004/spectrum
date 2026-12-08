@@ -10,6 +10,7 @@ export const siteCopy = {
   navContact: "Contact",
   navIdCard: "ID Card",
   navPortal: "Institution Portal",
+  navHelp: "Help",
   footerTagline: "Imagination That Works",
   footerDescription: "Premium photography and videography for institutions across India.",
   footerLinksHeading: "Quick Links",
@@ -233,6 +234,19 @@ export const portalCopy = {
   guidelinesPrompt: "Please follow the guidelines",
   guidelinesLink: "View guidelines",
   guidelinesDismiss: "Got it",
+  approvalGuidelinesTitle: "Approval Guidelines",
+  approvalGuidelinesIntro:
+    "This photo has been edited and sent back to you for approval. Please read these before you approve it.",
+  approvalGuidelinesPoints: [
+    "Look over the edited photo carefully before you approve it.",
+    "Check the title against the photo: names, spellings, and what is happening.",
+    "Correct the title in the box if anything is wrong; this is the last chance to change it.",
+    "Only approve once you are happy with both the photo and its title.",
+  ].join("\n"),
+  approvalGuidelinesOutro: "Approved photos are locked, so take a moment before you approve.",
+  approvalGuidelinesPrompt: "Please follow the approval guidelines",
+  approvalGuidelinesLink: "View guidelines",
+  approvalGuidelinesDismiss: "Got it",
   rosterGuidelinesTitle: "Naming Guidelines",
   rosterGuidelinesIntro:
     "Student names travel with every photo we deliver, so please read these before you name the students.",

@@ -103,6 +103,7 @@ class SiteSettings(SingletonModel):
     nav_contact = line("Contact", 40)
     nav_id_card = line("ID Card", 40, help_text="Navbar link to the duplicate ID card page.")
     nav_portal = line("Institution Portal", 40, help_text="Navbar link to the institution portal.")
+    nav_help = line("Help", 40, help_text="Navbar link to the user guide for institutions.")
 
     # Footer. Its quick links reuse the navigation labels above.
     footer_tagline = line("Imagination That Works", 120, help_text="Under the logo.")
@@ -559,6 +560,28 @@ class LanyardColour(Ordered):
         return self.label
 
 
+def help_upload(instance, filename):
+    return f"help/{filename}"
+
+
+class HelpGuide(SingletonModel):
+    """The website's Help page: the User Guide for Institutions. The team uploads
+    the guide's PDF and the page is read from it (apps/content/guide.py); nothing
+    is typed in field by field. Until a PDF is uploaded the website shows the
+    edition it was built with."""
+
+    pdf = models.FileField(
+        "user guide (PDF)", upload_to=help_upload, blank=True,
+        help_text="Upload the User Guide for Institutions as a PDF. The Help page takes its wording, steps and "
+                  "screenshots from it. To update the page, upload the new PDF here: it replaces the old one.")
+    content = models.JSONField(default=dict, blank=True, editable=False)
+    read_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "help page (user guide)"
+        verbose_name_plural = "help page (user guide)"
+
+
 class PortalPage(SingletonModel):
     access_eyebrow = line("Institution Access", 60)
     access_title = line("Enter your institution email")
@@ -613,6 +636,24 @@ class PortalPage(SingletonModel):
     guidelines_prompt = line("Please follow the guidelines", 80, help_text="Shown beside the status tag in the editor.")
     guidelines_link = line("View guidelines", 60)
     guidelines_dismiss = line("Got it", 40)
+    # A separate popup for photos sent back For Approval: the link beside the
+    # status tag opens this one instead of the title guidelines above.
+    approval_guidelines_title = line("Approval Guidelines")
+    approval_guidelines_intro = para(
+        "This photo has been edited and sent back to you for approval. Please read these before you approve it."
+    )
+    approval_guidelines_points = para(
+        "Look over the edited photo carefully before you approve it.\n"
+        "Check the title against the photo: names, spellings, and what is happening.\n"
+        "Correct the title in the box if anything is wrong; this is the last chance to change it.\n"
+        "Only approve once you are happy with both the photo and its title.",
+        help_text="One pointer per line.",
+    )
+    approval_guidelines_outro = para("Approved photos are locked, so take a moment before you approve.")
+    approval_guidelines_prompt = line("Please follow the approval guidelines", 80,
+                                      help_text="Shown beside the For Approval tag in the editor.")
+    approval_guidelines_link = line("View guidelines", 60)
+    approval_guidelines_dismiss = line("Got it", 40)
     # The same kind of popup for Individual Photographs: shown each time a
     # teacher enters that section, and again from its "View guidelines" link.
     roster_guidelines_title = line("Naming Guidelines")

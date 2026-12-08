@@ -105,3 +105,134 @@ class EventOrderAndRecentTests(SpectrumTestCase):
         self.assertEqual(months_before(datetime.date(2026, 12, 31), 2), datetime.date(2026, 10, 31))
         self.assertEqual(months_before(datetime.date(2026, 4, 30), 2), datetime.date(2026, 2, 28))
         self.assertEqual(months_before(datetime.date(2026, 1, 15), 2), datetime.date(2025, 11, 15))
+
+
+class PortalCopyTests(SpectrumTestCase):
+    def test_approval_guidelines_are_their_own_section_in_the_admin_and_reach_the_portal(self):
+        from apps.content.models import PortalPage
+
+        self.client.force_login(self.make_staff())
+        page = self.client.get("/admin/content/portalpage/", follow=True).content.decode()
+        self.assertIn("Approval guidelines popup", page)
+        for field in ("title", "intro", "points", "outro", "prompt", "link", "dismiss"):
+            self.assertIn(f'name="approval_guidelines_{field}"', page)
+        self.client.get("/api/pages/portal/")  # cached now
+        copy = PortalPage.load()
+        copy.approval_guidelines_title = "Before You Approve"
+        copy.approval_guidelines_points = "Check the photo.\nCheck the title."
+        copy.save()
+        data = self.client.get("/api/pages/portal/").json()["copy"]
+        self.assertEqual((data["approvalGuidelinesTitle"], data["approvalGuidelinesPoints"]),
+                         ("Before You Approve", "Check the photo.\nCheck the title."))
+        # The title guidelines are untouched.
+        self.assertEqual(data["guidelinesTitle"], "Title Guidelines")
+
+
+class HelpGuideTests(SpectrumTestCase):
+    """The Help page is read from the user guide's PDF, uploaded in the admin."""
+
+    @staticmethod
+    def guide_pdf(steps=("Open the website", "Sign in")) -> bytes:
+        """A small guide in the real one's layout: a page per step, with its screenshot."""
+        import io
+
+        from PIL import Image, ImageDraw, ImageFont
+
+        font = ImageFont.load_default(size=20)
+
+        def text_page(lines):
+            page = Image.new("RGB", (1240, 900), "white")
+            draw = ImageDraw.Draw(page)
+            for i, line in enumerate(lines):
+                draw.text((60, 60 + 40 * i), line, fill="black", font=font)
+            return page
+
+        # Pillow writes pictures, not text, so the wording goes in through pypdf's own writer.
+        from pypdf import PdfWriter
+        from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+        writer = PdfWriter()
+        font_object = writer._add_object(DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica")}))
+
+        def add(lines, shot=False):
+            if shot:
+                picture = io.BytesIO()
+                Image.new("RGB", (1240, 900), "navy").save(picture, "PDF")
+                page = writer.append(picture) or writer.pages[-1]
+            else:
+                page = writer.add_blank_page(1240, 900)
+            page = writer.pages[-1]
+            body = "BT /F1 18 Tf 60 840 Td 24 TL " + " ".join(
+                "(%s) Tj T*" % line.replace("(", "\\(").replace(")", "\\)") for line in lines) + " ET"
+            stream = DecodedStreamObject()
+            stream.set_data(body.encode("latin-1"))
+            resources = page.get("/Resources") or DictionaryObject()
+            resources[NameObject("/Font")] = DictionaryObject({NameObject("/F1"): font_object})
+            page[NameObject("/Resources")] = resources
+            from pypdf.generic import ArrayObject
+            existing = page.get("/Contents")
+            new = writer._add_object(stream)
+            page[NameObject("/Contents")] = ArrayObject(
+                ([existing] if existing is not None and not isinstance(existing, ArrayObject) else list(existing or []))
+                + [new])
+
+        add(["GUIDE", "A short guide", "Keep it safe"])
+        add(["GUIDE", "PART A", "LOGGING IN", "Steps 01-%02d" % len(steps), "Sign in to the portal."]
+            + ["%02d %s" % (i, title) for i, title in enumerate(steps, 1)])
+        for i, title in enumerate(steps, 1):
+            add(["GUIDE", "PART A - LOGGING IN", "STEP %02d | %s" % (i, title), "- placeholder",
+                 "IMPORTANT - placeholder"], shot=True)
+        out = io.BytesIO()
+        writer.write(out)
+        return out.getvalue()
+
+    def upload(self, data: bytes, name="guide.pdf"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.get("/admin/content/helpguide/", follow=True)  # opening the page creates its row
+        return self.client.post("/admin/content/helpguide/1/change/",
+                                {"pdf": SimpleUploadedFile(name, data, "application/pdf")}, follow=True)
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.make_staff())
+
+    def test_no_guide_until_a_pdf_is_uploaded(self):
+        self.assertEqual(self.client.get("/api/pages/help/").json(), {"guide": None, "pdf": ""})
+        self.assertContains(self.client.get("/admin/content/helpguide/", follow=True), "No PDF uploaded yet")
+
+    def test_an_uploaded_pdf_becomes_the_help_page_and_a_new_one_replaces_it(self):
+        response = self.upload(self.guide_pdf())
+        self.assertContains(response, "1 parts, 2 steps")
+        page = self.client.get("/admin/content/helpguide/1/change/")  # the page's own summary
+        self.assertContains(page, "1 parts, 2 steps, read from")
+        self.assertContains(page, "Part A — LOGGING IN (Steps 01-02, 2 steps)")
+        data = self.client.get("/api/pages/help/").json()
+        part = data["guide"]["parts"][0]
+        self.assertEqual((part["letter"], part["title"], part["range"]), ("A", "LOGGING IN", "Steps 01-02"))
+        self.assertEqual([(s["number"], s["title"], s["listed"]) for s in part["steps"]],
+                         [("01", "Open the website", "Open the website"), ("02", "Sign in", "Sign in")])
+        self.assertIn("/help/", part["steps"][0]["image"])
+        self.assertTrue(data["pdf"].endswith(".pdf"))
+        first_image = part["steps"][0]["image"]
+
+        self.upload(self.guide_pdf(("Open the website", "Sign in", "Choose a class")), "guide-v2.pdf")
+        data = self.client.get("/api/pages/help/").json()
+        steps = data["guide"]["parts"][0]["steps"]
+        self.assertEqual([s["title"] for s in steps], ["Open the website", "Sign in", "Choose a class"])
+        self.assertNotEqual(steps[0]["image"], first_image)
+
+    def test_a_file_that_is_not_a_guide_changes_nothing(self):
+        self.upload(self.guide_pdf())
+        before = self.client.get("/api/pages/help/").json()
+        self.assertContains(self.upload(b"not a pdf at all"), "could not be read as a PDF")
+        import io
+
+        from PIL import Image
+
+        picture = io.BytesIO()
+        Image.new("RGB", (600, 400), "white").save(picture, "PDF")
+        self.assertContains(self.upload(picture.getvalue()), "No steps were found")
+        self.assertEqual(self.client.get("/api/pages/help/").json(), before)

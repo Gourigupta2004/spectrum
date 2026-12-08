@@ -73,6 +73,14 @@ export function Footer() {
                 {copy.navIdCard}
               </Link>
             </li>
+            <li>
+              <Link
+                to="/help"
+                className="inline-block py-1.5 text-foreground transition-colors hover:text-teal"
+              >
+                {copy.navHelp}
+              </Link>
+            </li>
           </ul>
         </div>
 

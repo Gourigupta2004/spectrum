@@ -10,8 +10,8 @@ from apps.core.models import ImageStatus, public_url, storage_url
 from apps.core.tasks import enqueue
 
 from .models import (
-    AboutPage, Capability, ContactDetail, ContactPage, Enquiry, Faq, HeroSlide, HomePage, PortalPage, Service,
-    SiteSettings, Stat, StoryBlock, TieUp,
+    AboutPage, Capability, ContactDetail, ContactPage, Enquiry, Faq, HelpGuide, HeroSlide, HomePage, PortalPage,
+    Service, SiteSettings, Stat, StoryBlock, TieUp,
 )
 from .serializers import copy_of
 
@@ -135,6 +135,13 @@ def contact_page(request):
 @api(max_age=PAGE_MAX_AGE)
 def portal_page(request):
     return cached_bytes("portal-copy", lambda: {"copy": copy_of(PortalPage.load())})
+
+
+@api(max_age=PAGE_MAX_AGE)
+def help_page(request):
+    from .guide import public_guide
+
+    return cached_bytes("help", lambda: public_guide(HelpGuide.load()))
 
 
 @api(methods=("POST",))

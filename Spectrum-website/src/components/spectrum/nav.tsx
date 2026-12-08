@@ -9,7 +9,7 @@ import { Volume2, VolumeX } from "lucide-react";
 
 type NavLink = {
   label: string;
-  to: "/institutions" | "/id-card" | "/about" | "/contact" | "/portal";
+  to: "/institutions" | "/id-card" | "/about" | "/contact" | "/portal" | "/help";
 };
 
 export function SpectrumNav() {
@@ -27,6 +27,7 @@ export function SpectrumNav() {
     { label: site.copy.navContact, to: "/contact" },
     { label: site.copy.navIdCard, to: "/id-card" },
     { label: site.copy.navPortal, to: "/portal" },
+    { label: site.copy.navHelp, to: "/help" },
   ];
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function SpectrumNav() {
         className="fixed inset-x-0 top-4 z-50 flex justify-center px-4"
       >
         <div
-          className={`flex items-center gap-6 rounded-full px-4 py-2.5 transition-all duration-500 md:gap-9 md:px-6 ${
+          className={`flex items-center gap-6 rounded-full px-4 py-2.5 transition-all duration-500 md:gap-5 md:px-5 lg:gap-9 lg:px-6 ${
             scrolled ? "glass spectrum-border shadow-2xl" : ""
           }`}
         >
@@ -78,8 +79,8 @@ export function SpectrumNav() {
             )}
           </Link>
 
-          {/* Five links only just fit a 768px tablet: tighter there, full spacing from lg. */}
-          <div className="hidden items-center gap-6 md:flex lg:gap-8">
+          {/* Six links only just fit a 768px tablet: smaller and tighter there, full size from lg. */}
+          <div className="hidden items-center gap-3.5 md:flex lg:gap-8">
             {links.map((l) => {
               const active =
                 pathname === l.to ||
@@ -89,7 +90,7 @@ export function SpectrumNav() {
                 <Link
                   key={l.to}
                   to={l.to}
-                  className="group relative whitespace-nowrap font-display text-[0.78rem] font-semibold uppercase tracking-[0.2em] text-foreground transition-colors hover:text-foreground"
+                  className="group relative whitespace-nowrap font-display text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-foreground transition-colors hover:text-foreground lg:text-[0.78rem] lg:tracking-[0.2em]"
                 >
                   {l.label}
                   <span
@@ -142,7 +143,7 @@ export function SpectrumNav() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-10 bg-surface/95 backdrop-blur-2xl"
+            className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-8 bg-surface/95 backdrop-blur-2xl"
           >
             <button
               onClick={() => setMenu(false)}

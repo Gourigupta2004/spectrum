@@ -18,6 +18,15 @@ export const titleGuidelines = (copy: PortalCopy): Guidelines => ({
   dismiss: copy.guidelinesDismiss,
 });
 
+/** Class Photographs, a photo sent back For Approval. */
+export const approvalGuidelines = (copy: PortalCopy): Guidelines => ({
+  title: copy.approvalGuidelinesTitle,
+  intro: copy.approvalGuidelinesIntro,
+  points: copy.approvalGuidelinesPoints,
+  outro: copy.approvalGuidelinesOutro,
+  dismiss: copy.approvalGuidelinesDismiss,
+});
+
 /** Individual Photographs (naming students). */
 export const rosterGuidelines = (copy: PortalCopy): Guidelines => ({
   title: copy.rosterGuidelinesTitle,

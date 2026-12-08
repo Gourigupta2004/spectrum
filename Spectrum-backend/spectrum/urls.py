@@ -15,6 +15,7 @@ api = [
     path("pages/about/", content.about),
     path("pages/contact/", content.contact_page),
     path("pages/portal/", content.portal_page),
+    path("pages/help/", content.help_page),
     path("pages/id-card/", idcards.page),
     path("contact/", content.contact_submit),
     path("events/", catalog.events),

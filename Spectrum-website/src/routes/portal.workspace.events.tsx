@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { StatusPill } from "@/components/spectrum/status-pill";
 import { GuidelinesModal } from "@/components/spectrum/guidelines-modal";
-import { titleGuidelines } from "@/lib/guidelines";
+import { approvalGuidelines, titleGuidelines } from "@/lib/guidelines";
 import { SignerFields } from "@/components/spectrum/signer-fields";
 import { hasApi } from "@/lib/api";
 import {
@@ -154,11 +154,12 @@ function Workspace() {
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // The guidelines greet every visit to this workspace, and can be reopened
-  // from the link in the caption editor. Opened after mount, not in the
+  // The title guidelines greet every visit to this workspace, and can be
+  // reopened from the link in the caption editor; a photo For Approval links
+  // to its own approval guidelines instead. Opened after mount, not in the
   // initial state, so the server render never paints the modal.
-  const [guidelines, setGuidelines] = useState(false);
-  useEffect(() => setGuidelines(true), []);
+  const [guidelines, setGuidelines] = useState<"title" | "approval" | null>(null);
+  useEffect(() => setGuidelines("title"), []);
   // Card that was tapped while locked; shows the warning for a moment.
   const [lockedId, setLockedId] = useState<string | null>(null);
   const lockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -408,12 +409,12 @@ function Workspace() {
           );
         }}
         canManagePhotos={canManagePhotos}
-        onOpenGuidelines={() => setGuidelines(true)}
+        onOpenGuidelines={setGuidelines}
       />
       <GuidelinesModal
-        open={guidelines}
-        onClose={() => setGuidelines(false)}
-        content={titleGuidelines(copy)}
+        open={guidelines !== null}
+        onClose={() => setGuidelines(null)}
+        content={guidelines === "approval" ? approvalGuidelines(copy) : titleGuidelines(copy)}
       />
       <AddImageModal
         open={adding}
@@ -449,7 +450,7 @@ function CaptionEditor({
   ) => void;
   onReplaceImage: (id: string, file: File) => void;
   canManagePhotos: boolean;
-  onOpenGuidelines: () => void;
+  onOpenGuidelines: (which: "title" | "approval") => void;
 }) {
   return (
     <AnimatePresence>
@@ -488,7 +489,7 @@ function CaptionEditorInner({
   ) => void;
   onReplaceImage: (id: string, file: File) => void;
   canManagePhotos: boolean;
-  onOpenGuidelines: () => void;
+  onOpenGuidelines: (which: "title" | "approval") => void;
 }) {
   const copy = usePortalCopy();
   /*
@@ -607,13 +608,13 @@ function CaptionEditorInner({
               <StatusPill status={item.status} />
               {/* Beside the tag, where the eye lands before writing anything. */}
               <p className="text-xs font-medium text-muted-foreground">
-                {copy.guidelinesPrompt}{" "}
+                {mode === "approve" ? copy.approvalGuidelinesPrompt : copy.guidelinesPrompt}{" "}
                 <button
                   type="button"
-                  onClick={onOpenGuidelines}
+                  onClick={() => onOpenGuidelines(mode === "approve" ? "approval" : "title")}
                   className="font-semibold text-teal underline decoration-teal/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground/40"
                 >
-                  {copy.guidelinesLink}
+                  {mode === "approve" ? copy.approvalGuidelinesLink : copy.guidelinesLink}
                 </button>
               </p>
             </div>

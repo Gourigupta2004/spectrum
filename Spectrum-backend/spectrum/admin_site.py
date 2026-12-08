@@ -6,6 +6,7 @@ GROUPS = [
     ("Website content", [
         "content.sitesettings", "content.homepage", "content.aboutpage", "content.contactpage",
         "content.eventspage", "content.gallerypage", "content.idcardpage", "content.portalpage",
+        "content.helpguide",
     ]),
     ("Events & galleries", ["catalog.event", "catalog.eventphoto"]),
     # Institutions live in the catalog app (their table is unchanged); they are
